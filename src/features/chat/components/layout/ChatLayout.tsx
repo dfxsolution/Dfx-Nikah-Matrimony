@@ -6,20 +6,22 @@ import { SafeImage as Image } from '@/components/ui/safe-image';
 import { ConversationList } from '../../conversations/components/ConversationList';
 import { ChatWindow } from '../../messages/components/ChatWindow';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { 
-  ArrowLeft, 
-  ShieldCheck, 
-  MapPin, 
-  Briefcase, 
-  User, 
-  Trash2, 
-  ShieldAlert, 
+import { useGetOrCreateConversation, useArchiveConversation, useBlockUser } from '../../hooks/useChatQueries';
+import { useMatchDetail } from '@/features/matches-core/hooks/useMatchesQueries';
+import {
+  ArrowLeft,
+  ShieldCheck,
+  MapPin,
+  Briefcase,
+  User,
+  Trash2,
+  ShieldAlert,
   Ban,
   Sparkles,
-  CheckCircle2
+  CheckCircle2,
+  Loader2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import {
   Dialog,
   DialogContent,
@@ -28,28 +30,30 @@ import {
   DialogDescription,
   DialogFooter
 } from '@/components/ui/dialog';
-import { chatService, ChatParticipantProfile } from '../../api/chatService';
 
-// Synchronized Interactive Profile Sidebar (3rd Column)
-function ChatProfileSidebar({ 
-  targetUserId, 
+const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1544717302-de2939b7ef71?auto=format&fit=crop&q=80&w=400&h=600';
+
+// Synchronized Interactive Profile Sidebar (3rd Column). Enriched profile
+// fields (age/bio/location/profession/sect/practice/photos) come from the
+// real GET /matches/:id (Stage 6) — Messaging's own ConversationPartner
+// only has {id,name,avatar,isVerified,isOnline,lastSeen}, not enough for
+// this sidebar. Both refer to the same targetUserId.
+function ChatProfileSidebar({
+  targetUserId,
   conversationId,
-  onConversationDeleted 
-}: { 
+  onConversationDeleted
+}: {
   targetUserId: string;
   conversationId: string;
   onConversationDeleted?: () => void;
 }) {
   const router = useRouter();
-  const [profile, setProfile] = useState<ChatParticipantProfile | null>(null);
   const [activeModal, setActiveModal] = useState<'report' | 'block' | 'delete' | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    chatService.getParticipantProfile(targetUserId).then((data) => {
-      setProfile(data);
-    });
-  }, [targetUserId]);
+  const { data: profile, isLoading } = useMatchDetail(targetUserId);
+  const archiveConversation = useArchiveConversation();
+  const blockUser = useBlockUser();
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -58,29 +62,45 @@ function ChatProfileSidebar({
 
   const handleViewFullProfile = () => {
     if (profile) {
-      // Navigates to THAT selected match's profile details page
       router.push(`/profile/${profile.id}`);
     }
   };
 
   const handleConfirmDelete = async () => {
-    await chatService.deleteConversation(conversationId);
-    setActiveModal(null);
-    showToast('Conversation deleted.');
-    onConversationDeleted?.();
+    try {
+      // "Archive" under the hood — per-participant soft archive, not a hard
+      // delete (schema doesn't model per-participant delete). Preserves the
+      // existing "Delete Conversation" copy/UX, per your no-redesign instruction.
+      await archiveConversation.mutateAsync(conversationId);
+      setActiveModal(null);
+      showToast('Conversation deleted.');
+      onConversationDeleted?.();
+    } catch {
+      setActiveModal(null);
+      showToast('Failed to delete conversation. Please try again.');
+    }
   };
 
-  const handleConfirmBlock = () => {
-    setActiveModal(null);
-    showToast(`${profile?.name || 'User'} has been blocked.`);
+  const handleConfirmBlock = async () => {
+    try {
+      await blockUser.mutateAsync(targetUserId);
+      setActiveModal(null);
+      showToast(`${profile?.name || 'User'} has been blocked.`);
+      onConversationDeleted?.();
+    } catch {
+      setActiveModal(null);
+      showToast('Failed to block user. Please try again.');
+    }
   };
 
   const handleConfirmReport = () => {
+    // No backend report endpoint exists for messaging (same gap as Matching/
+    // Interests, Stage 6) — kept as a local acknowledgement only.
     setActiveModal(null);
     showToast(`Report submitted for ${profile?.name || 'User'}. Our team will review.`);
   };
 
-  if (!profile) {
+  if (isLoading || !profile) {
     return (
       <div className="w-80 border-l border-border/50 bg-background h-full p-6 flex flex-col items-center justify-center animate-pulse">
         <div className="h-20 w-20 rounded-full bg-muted mb-4" />
@@ -92,7 +112,7 @@ function ChatProfileSidebar({
 
   return (
     <div className="w-80 border-l border-border/50 bg-background h-full overflow-y-auto hidden lg:flex flex-col justify-between select-none">
-      
+
       {/* Toast Notification */}
       {toastMessage && (
         <div className="p-3 bg-emerald-500/10 border-b border-emerald-500/20 text-emerald-700 text-xs font-bold flex items-center justify-center gap-2 animate-in fade-in duration-200">
@@ -105,51 +125,42 @@ function ChatProfileSidebar({
         {/* Profile Card Header */}
         <div className="p-6 flex flex-col items-center text-center border-b border-border/40 bg-[#FCF9F7]/50">
           <div className="h-24 w-24 rounded-full overflow-hidden mb-3 relative border-2 border-white shadow-md">
-            <Image src={profile.avatar} alt={profile.name} fill className="object-cover" />
-            {profile.isOnline && (
-              <span className="absolute bottom-1 right-1 h-3.5 w-3.5 rounded-full bg-emerald-500 border-2 border-white shadow-xs" />
-            )}
+            <Image src={profile.photos[0] || FALLBACK_PHOTO} alt={profile.name} fill className="object-cover" />
           </div>
-          
+
           <h3 className="font-heading font-black text-xl flex items-center justify-center gap-1.5 text-foreground">
-            {profile.name}, {profile.age}
+            {profile.name}{profile.age != null ? `, ${profile.age}` : ''}
             {profile.isVerified && <ShieldCheck className="h-4.5 w-4.5 text-emerald-500 shrink-0" />}
           </h3>
-          <p className="text-xs text-primary font-bold mt-0.5">{profile.practice} • {profile.sect}</p>
-          
+          <p className="text-xs text-primary font-bold mt-0.5">{profile.religiousPractice} • {profile.sect}</p>
+
           <div className="flex flex-wrap justify-center gap-1.5 mt-3 text-xs font-medium text-muted-foreground">
-            <span className="flex items-center gap-1 bg-white border border-border/50 px-2.5 py-1 rounded-full">
-              <MapPin className="h-3 w-3 text-primary" /> {profile.location}
-            </span>
-            <span className="flex items-center gap-1 bg-white border border-border/50 px-2.5 py-1 rounded-full">
-              <Briefcase className="h-3 w-3 text-primary" /> {profile.profession}
-            </span>
+            {profile.location?.city && (
+              <span className="flex items-center gap-1 bg-white border border-border/50 px-2.5 py-1 rounded-full">
+                <MapPin className="h-3 w-3 text-primary" /> {profile.location.city}
+              </span>
+            )}
+            {profile.profession && (
+              <span className="flex items-center gap-1 bg-white border border-border/50 px-2.5 py-1 rounded-full">
+                <Briefcase className="h-3 w-3 text-primary" /> {profile.profession}
+              </span>
+            )}
           </div>
         </div>
 
-        {/* Bio & Shared Interests */}
+        {/* Bio */}
         <div className="p-6 space-y-5 border-b border-border/40 text-xs">
           <div>
             <h4 className="font-heading font-bold text-[11px] text-muted-foreground uppercase tracking-wider mb-1.5">About {profile.name}</h4>
-            <p className="text-muted-foreground leading-relaxed font-medium">{profile.bio}</p>
+            <p className="text-muted-foreground leading-relaxed font-medium">{profile.about || 'No bio provided yet.'}</p>
           </div>
-
-          <div>
-            <h4 className="font-heading font-bold text-[11px] text-muted-foreground uppercase tracking-wider mb-2">Mutual Interests</h4>
-            <div className="flex flex-wrap gap-1.5">
-              {profile.mutualInterests.map((interest, idx) => (
-                <Badge key={idx} variant="secondary" className="bg-primary/5 text-primary text-[10px] font-bold px-2.5 py-0.5 rounded-full border border-primary/10">
-                  {interest}
-                </Badge>
-              ))}
-            </div>
-          </div>
+          {/* "Mutual Interests" removed — backend always returns [] today (no computation exists), same fictional-field finding as Stage 6. */}
         </div>
       </div>
 
       {/* Interactive Quick Actions */}
       <div className="p-6 space-y-2.5 bg-[#FCF9F7]/30 border-t border-border/40">
-        <Button 
+        <Button
           onClick={handleViewFullProfile}
           className="w-full bg-primary hover:bg-primary/95 text-white font-bold text-xs rounded-full h-10 shadow-xs flex items-center justify-center gap-2"
         >
@@ -157,16 +168,16 @@ function ChatProfileSidebar({
         </Button>
 
         <div className="grid grid-cols-2 gap-2">
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={() => setActiveModal('report')}
             className="w-full text-xs font-semibold h-9 rounded-full border-border/60 hover:bg-amber-500/5 hover:text-amber-700 hover:border-amber-500/30 gap-1.5 bg-white"
           >
             <ShieldAlert className="h-3.5 w-3.5 text-amber-600" /> Report
           </Button>
 
-          <Button 
-            variant="outline" 
+          <Button
+            variant="outline"
             onClick={() => setActiveModal('block')}
             className="w-full text-xs font-semibold h-9 rounded-full border-border/60 hover:bg-destructive/5 hover:text-destructive hover:border-destructive/30 gap-1.5 bg-white"
           >
@@ -174,8 +185,8 @@ function ChatProfileSidebar({
           </Button>
         </div>
 
-        <Button 
-          variant="ghost" 
+        <Button
+          variant="ghost"
           onClick={() => setActiveModal('delete')}
           className="w-full text-[11px] font-semibold text-muted-foreground hover:text-destructive h-8 rounded-full gap-1.5"
         >
@@ -193,15 +204,15 @@ function ChatProfileSidebar({
             </div>
             <DialogTitle className="font-heading font-black text-xl text-foreground">Delete Conversation?</DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              This will permanently remove the message history with {profile.name} from your inbox.
+              This will remove the message history with {profile.name} from your inbox.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter className="flex gap-2 pt-2">
             <Button variant="outline" onClick={() => setActiveModal(null)} className="w-full rounded-full text-xs font-bold h-10 border-border/60">
               Cancel
             </Button>
-            <Button onClick={handleConfirmDelete} variant="destructive" className="w-full rounded-full text-xs font-bold h-10 shadow-sm">
-              Delete Chat
+            <Button onClick={handleConfirmDelete} disabled={archiveConversation.isPending} variant="destructive" className="w-full rounded-full text-xs font-bold h-10 shadow-sm">
+              {archiveConversation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Delete Chat'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -223,8 +234,8 @@ function ChatProfileSidebar({
             <Button variant="outline" onClick={() => setActiveModal(null)} className="w-full rounded-full text-xs font-bold h-10 border-border/60">
               Cancel
             </Button>
-            <Button onClick={handleConfirmBlock} variant="destructive" className="w-full rounded-full text-xs font-bold h-10 shadow-sm">
-              Confirm Block
+            <Button onClick={handleConfirmBlock} disabled={blockUser.isPending} variant="destructive" className="w-full rounded-full text-xs font-bold h-10 shadow-sm">
+              {blockUser.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm Block'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -273,38 +284,33 @@ export function ChatLayout() {
   const recipientParam = searchParams.get('recipient');
   const chatParam = searchParams.get('chat');
 
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(chatParam || 'conv-1');
-  const [activeTargetUserId, setActiveTargetUserId] = useState<string | null>('u-1');
-  const [activeProfile, setActiveProfile] = useState<ChatParticipantProfile | null>(null);
+  // No hardcoded default conversation/user — a fresh visit to /messages with
+  // no ?chat/?recipient param shows the empty "select a conversation" state,
+  // not a fabricated mock conversation (Stage 7 fix).
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(chatParam || null);
+  const [activeTargetUserId, setActiveTargetUserId] = useState<string | null>(null);
+
+  const getOrCreateConversation = useGetOrCreateConversation();
 
   useEffect(() => {
     let isSubscribed = true;
     if (recipientParam) {
-      chatService.getOrCreateConversationForProfile(recipientParam).then((res) => {
-        if (isSubscribed) {
-          setActiveConversationId(res.conversationId);
-          setActiveTargetUserId(res.targetUserId);
-        }
+      getOrCreateConversation.mutate(recipientParam, {
+        onSuccess: (res) => {
+          if (isSubscribed) {
+            setActiveConversationId(res.conversationId);
+            setActiveTargetUserId(res.targetUserId);
+          }
+        },
       });
     }
     return () => {
       isSubscribed = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recipientParam]);
 
-  useEffect(() => {
-    let isSubscribed = true;
-    if (activeTargetUserId) {
-      chatService.getParticipantProfile(activeTargetUserId).then((data) => {
-        if (isSubscribed) {
-          setActiveProfile(data);
-        }
-      });
-    }
-    return () => {
-      isSubscribed = false;
-    };
-  }, [activeTargetUserId]);
+  const { data: activeProfile } = useMatchDetail(activeTargetUserId);
 
   // Keep targetUserId and activeConversationId synchronized
   const handleSelectConversation = (convId: string, targetUserId: string) => {
@@ -315,7 +321,7 @@ export function ChatLayout() {
   };
 
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  
+
   // Mobile View Logic
   if (!isDesktop) {
     if (activeConversationId && activeTargetUserId) {
@@ -326,7 +332,7 @@ export function ChatLayout() {
               <ArrowLeft className="h-5 w-5" />
             </Button>
             <div className="flex-1 ml-2 font-heading font-bold text-sm truncate flex items-center gap-2">
-              <Image src={activeProfile?.avatar || ''} alt={activeProfile?.name || 'User'} width={32} height={32} className="rounded-full object-cover aspect-square" />
+              <Image src={activeProfile?.photos[0] || FALLBACK_PHOTO} alt={activeProfile?.name || 'User'} width={32} height={32} className="rounded-full object-cover aspect-square" />
               <span>{activeProfile?.name || 'User'}</span>
               {activeProfile?.isVerified && <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />}
             </div>
@@ -337,13 +343,13 @@ export function ChatLayout() {
         </div>
       );
     }
-    
+
     // Mobile Conversation List
     return (
       <div className="h-[calc(100vh-4rem)] w-full">
-        <ConversationList 
+        <ConversationList
           activeId={activeConversationId || undefined}
-          onSelect={handleSelectConversation} 
+          onSelect={handleSelectConversation}
         />
       </div>
     );
@@ -353,38 +359,30 @@ export function ChatLayout() {
   return (
     <div className="flex h-[calc(100vh-4rem)] overflow-hidden bg-background rounded-[28px] border border-border/50 shadow-xs">
       <div className="w-[320px] shrink-0 h-full">
-        <ConversationList 
+        <ConversationList
           activeId={activeConversationId || undefined}
-          onSelect={handleSelectConversation} 
+          onSelect={handleSelectConversation}
         />
       </div>
-      
+
       <div className="flex-1 flex flex-col min-w-0 h-full">
         {activeConversationId && activeTargetUserId ? (
           <>
             <div className="h-16 border-b border-border/50 flex items-center px-6 shrink-0 bg-background/50 backdrop-blur z-10 justify-between">
               <div className="flex items-center gap-3">
-                <Image 
-                  src={activeProfile?.avatar || 'https://images.unsplash.com/photo-1609357605129-26f69add5d6e?q=80&w=150&auto=format&fit=crop'} 
-                  alt={activeProfile?.name || 'Avatar'} 
-                  width={40} 
-                  height={40} 
-                  className="rounded-full object-cover aspect-square border border-border/40" 
+                <Image
+                  src={activeProfile?.photos[0] || FALLBACK_PHOTO}
+                  alt={activeProfile?.name || 'Avatar'}
+                  width={40}
+                  height={40}
+                  className="rounded-full object-cover aspect-square border border-border/40"
                 />
                 <div>
                   <h3 className="font-heading font-black text-sm text-foreground flex items-center gap-1.5">
                     {activeProfile?.name || 'User'}
                     {activeProfile?.isVerified && <ShieldCheck className="h-4 w-4 text-emerald-500 shrink-0" />}
                   </h3>
-                  <p className="text-[11px] text-emerald-600 font-bold flex items-center gap-1">
-                    {activeProfile?.isOnline ? (
-                      <>
-                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" /> Online
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">{activeProfile?.lastSeen || 'Offline'}</span>
-                    )}
-                  </p>
+                  {/* Online/last-seen presence line removed — no presence tracking exists (always false/null), same fictional-field decision as Stage 6. */}
                 </div>
               </div>
             </div>
@@ -405,7 +403,7 @@ export function ChatLayout() {
 
       {/* 3rd Column: Synchronized Profile Sidebar */}
       {activeTargetUserId && activeConversationId && (
-        <ChatProfileSidebar 
+        <ChatProfileSidebar
           targetUserId={activeTargetUserId}
           conversationId={activeConversationId}
           onConversationDeleted={() => {

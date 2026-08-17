@@ -2,10 +2,13 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Crown, Activity, Palette, BookOpen, Brain, Lock, Database, Server } from 'lucide-react';
+import { Crown, Activity, Palette, BookOpen, Brain, Users, ShieldCheck, TrendingUp, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useSuperAdminStats } from '@/features/super-admin/hooks/useSuperAdminQueries';
 
 export default function SuperAdminDashboardPage() {
+  const { data: stats, isLoading } = useSuperAdminStats();
+
   return (
     <div className="space-y-8 font-sans">
       {/* Header Banner */}
@@ -15,54 +18,67 @@ export default function SuperAdminDashboardPage() {
             <Crown className="h-6 w-6 text-amber-500" /> Super Admin Platform Control
           </h1>
           <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">
-            Global White Label Studio, Islamic Configurations, AI Match Strategy, Security & Observability.
+            Platform-wide statistics, admin management, feature flags & business settings.
           </p>
         </div>
-        <div className="flex items-center gap-2 font-mono text-xs">
-          <span className="p-2 rounded bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center gap-1.5 font-bold">
-            <Activity className="h-3.5 w-3.5 animate-pulse text-amber-500" /> Platform Operational v2.4.0
-          </span>
-        </div>
       </div>
 
-      {/* System Health Indicators */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
-            <span>API Latency</span>
-            <Activity className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">42 ms</div>
-          <p className="text-[11px] text-slate-500 font-sans">P99 response time &lt; 100ms</p>
+      {/* Real Platform Stats (SUP.001) */}
+      {isLoading ? (
+        <div className="flex items-center justify-center py-10 text-slate-400 gap-2 text-xs">
+          <Loader2 className="h-4 w-4 animate-spin" /> Loading stats…
         </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Total Users</span>
+              <Users className="h-4 w-4 text-purple-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{stats?.totalUsers ?? '—'}</div>
+          </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
-            <span>Database Connections</span>
-            <Database className="h-4 w-4 text-amber-500" />
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Total Admins</span>
+              <ShieldCheck className="h-4 w-4 text-amber-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{stats?.totalAdmins ?? '—'}</div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">24 / 100</div>
-          <p className="text-[11px] text-slate-500 font-sans">Connection pool healthy</p>
-        </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
-            <span>Active Worker Queues</span>
-            <Server className="h-4 w-4 text-teal-500" />
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Active Subscriptions</span>
+              <TrendingUp className="h-4 w-4 text-emerald-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{stats?.activeSubscriptions ?? '—'}</div>
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">5 Queues</div>
-          <p className="text-[11px] text-slate-500 font-sans">0 Dead-letter errors</p>
-        </div>
 
-        <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
-            <span>Security Status</span>
-            <Lock className="h-4 w-4 text-emerald-500" />
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Monthly Revenue</span>
+              <TrendingUp className="h-4 w-4 text-emerald-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">₹{(stats?.monthlyRevenue ?? 0).toLocaleString('en-IN')}</div>
           </div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 font-mono">SECURE</div>
-          <p className="text-[11px] text-slate-500 font-sans">MFA & Rate-limits active</p>
+
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Verified Members</span>
+              <ShieldCheck className="h-4 w-4 text-emerald-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{stats?.totalVerified ?? '—'}</div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 shadow-sm">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wider font-semibold">
+              <span>Blocked Users</span>
+              <Activity className="h-4 w-4 text-rose-500" />
+            </div>
+            <div className="text-2xl font-bold text-slate-900 dark:text-white font-mono">{stats?.blockedUsers ?? '—'}</div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Primary Platform Modules */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">

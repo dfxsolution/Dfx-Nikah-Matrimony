@@ -20,49 +20,15 @@ export function useMatchActions(profileId?: string) {
     () => false
   );
 
-  const rawInterestSent = useInteractionStore((state) => (profileId ? state.isInterestSent(profileId) : false));
   const rawLiked = useInteractionStore((state) => (profileId ? state.isLiked(profileId) : false));
   const rawSaved = useInteractionStore((state) => (profileId ? state.isSaved(profileId) : false));
   const rawSkipped = useInteractionStore((state) => (profileId ? state.isSkipped(profileId) : false));
-  const rawInterestAccepted = useInteractionStore((state) => (profileId ? state.isInterestAccepted(profileId) : false));
   const rawBlocked = useInteractionStore((state) => (profileId ? state.isBlocked(profileId) : false));
 
-  const isInterestSent = isMounted ? rawInterestSent : false;
   const isLiked = isMounted ? rawLiked : false;
   const isSaved = isMounted ? rawSaved : false;
   const isSkipped = isMounted ? rawSkipped : false;
-  const isInterestAccepted = isMounted ? rawInterestAccepted : false;
   const isBlocked = isMounted ? rawBlocked : false;
-
-  /**
-   * Handle Send Interest CTA
-   */
-  const handleSendInterest = useCallback(
-    async (targetId?: string, targetName?: string) => {
-      const id = targetId || profileId;
-      if (!id) return;
-
-      if (useInteractionStore.getState().isInterestSent(id)) {
-        addToast(`Interest has already been sent to ${targetName || 'this profile'}.`, 'info');
-        return;
-      }
-
-      setLoadingAction('interest');
-      try {
-        const res = await storefrontInteractionService.sendInterest(id);
-        if (res.success) {
-          addToast(res.message || `Interest sent to ${targetName || 'profile'}!`, 'success');
-        } else {
-          addToast(res.message || 'Failed to send interest.', 'error');
-        }
-      } catch {
-        addToast('An unexpected error occurred. Please try again.', 'error');
-      } finally {
-        setLoadingAction(null);
-      }
-    },
-    [profileId, addToast]
-  );
 
   /**
    * Handle Like CTA
@@ -136,29 +102,6 @@ export function useMatchActions(profileId?: string) {
   );
 
   /**
-   * Handle Withdraw Interest CTA
-   */
-  const handleWithdrawInterest = useCallback(
-    async (targetId?: string, targetName?: string) => {
-      const id = targetId || profileId;
-      if (!id) return;
-
-      setLoadingAction('withdraw');
-      try {
-        const res = await storefrontInteractionService.withdrawInterest(id);
-        if (res.success) {
-          addToast(`Withdrew interest for ${targetName || 'profile'}.`, 'info');
-        }
-      } catch {
-        addToast('Failed to withdraw interest.', 'error');
-      } finally {
-        setLoadingAction(null);
-      }
-    },
-    [profileId, addToast]
-  );
-
-  /**
    * Handle Block Profile CTA
    */
   const handleBlockProfile = useCallback(
@@ -221,14 +164,10 @@ export function useMatchActions(profileId?: string) {
 
   return {
     loadingAction,
-    isInterestSent,
-    isInterestAccepted,
     isLiked,
     isSaved,
     isSkipped,
     isBlocked,
-    handleSendInterest,
-    handleWithdrawInterest,
     handleToggleLike,
     handleSkip,
     handleToggleSave,

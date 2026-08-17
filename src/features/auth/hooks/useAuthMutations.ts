@@ -1,24 +1,19 @@
 import { useMutation } from '@tanstack/react-query';
 import { authService } from '../api/authService';
 import { LoginRequest, RegisterRequest } from '../types';
-import { useAuth, Role } from '@/providers/AuthProvider';
+import { useAuth } from '@/providers/AuthProvider';
 import { useOnboardingStore } from '@/features/onboarding/store/useOnboardingStore';
 
 export function useLoginMutation() {
   const { login } = useAuth();
-  
+
   return useMutation({
     mutationFn: (data: LoginRequest) => authService.login(data),
     onSuccess: (data) => {
       // Login does NOT call startOnboarding() — returning users retain their
       // existing onboarding status. The dashboard route guard will redirect them
       // to /onboarding if their onboardingStatus is not 'COMPLETED'.
-      login(data.token, data.user.roles as Role[], {
-        id: data.user.id,
-        name: data.user.name,
-        email: data.user.email,
-        roles: data.user.roles as Role[],
-      });
+      login(data);
     },
   });
 }
@@ -37,17 +32,10 @@ export function useRegisterMutation() {
       // register API response will include the user's onboarding/profile status.
       startOnboarding();
 
-      login(
-        data.token,
-        data.user.roles as Role[],
-        {
-          id: data.user.id,
-          name: data.user.name,
-          email: data.user.email,
-          roles: data.user.roles as Role[],
-        },
-        '/onboarding'
-      );
+      // POST /auth/register already returns a full, usable authenticated
+      // session (verified live against the running backend in Stage 1) — no
+      // separate login step is required.
+      login(data, '/onboarding');
     },
   });
 }

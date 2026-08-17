@@ -1,0 +1,15 @@
+# Supabase local development
+.env
+.env.local
+.env.*.local
+
+# Database
+*.sql
+!migrations/*.sql
+
+# Build outputs
+dist/
+build/
+
+# Dependencies
+node_modules/

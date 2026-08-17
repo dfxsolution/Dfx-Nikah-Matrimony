@@ -12,20 +12,20 @@ import {
   DialogFooter 
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Sparkles, Crown, Check, ShieldCheck } from 'lucide-react';
+import { Sparkles, Crown, Check } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 export function PremiumUpgradeModal() {
   const router = useRouter();
-  const { activeRestrictedCapability, closeUpgradeModal, setTier } = useSubscriptionStore();
+  const { activeRestrictedCapability, closeUpgradeModal } = useSubscriptionStore();
 
   if (!activeRestrictedCapability) return null;
 
   const details = SubscriptionGuardManager.getCapabilityDetails(activeRestrictedCapability);
 
   const handleUpgradeNow = () => {
-    // For demo purposes, upgrade tier immediately and close modal, or navigate to /premium
-    setTier('GOLD');
+    // Real activation only happens via the real Razorpay checkout flow on
+    // /premium (PAY.001 → Checkout → PAY.002) — never locally here (Stage 12).
     closeUpgradeModal();
     router.push('/premium');
   };
@@ -86,7 +86,7 @@ export function PremiumUpgradeModal() {
             className="w-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:opacity-95 text-black font-extrabold text-xs rounded-full h-11 shadow-md gap-1.5"
           >
             <Sparkles className="h-4 w-4 fill-current shrink-0" />
-            Upgrade to Gold ($19.99/mo)
+            View Upgrade Options
           </Button>
         </DialogFooter>
       </DialogContent>

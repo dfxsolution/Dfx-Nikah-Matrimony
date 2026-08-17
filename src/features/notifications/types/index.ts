@@ -1,25 +1,22 @@
-import { EventType } from '@/features/events/types';
+import { NotificationType, NotificationPriority, NotificationActor, NotificationAction } from '../api/notificationApi';
 
-export interface NotificationAction {
-  label: string;
-  url: string;
-  isPrimary?: boolean;
-}
-
+/**
+ * Was previously typed against `EventType` (src/features/events/types) —
+ * that union is missing three real backend values
+ * (VERIFICATION_APPROVED/REJECTED/RESUBMISSION_REQUIRED). Now mirrors the
+ * real `NotificationResponse` exactly (Stage 7); `actor`/`deepLink` are
+ * nullable, not optional, to match what the backend actually returns.
+ */
 export interface AppNotification {
   id: string;
-  type: EventType;
+  type: NotificationType;
   title: string;
   description: string;
   timestamp: string; // ISO string
   isRead: boolean;
   isArchived: boolean;
-  priority: 'low' | 'normal' | 'high';
-  actor?: {
-    id: string;
-    name: string;
-    avatar?: string;
-  };
-  deepLink?: string;
-  actions?: NotificationAction[];
+  priority: NotificationPriority;
+  actor: NotificationActor | null;
+  deepLink: string | null;
+  actions: NotificationAction[];
 }

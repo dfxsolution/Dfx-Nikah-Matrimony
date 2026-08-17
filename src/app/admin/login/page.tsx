@@ -8,7 +8,7 @@ import { useLoginMutation } from '@/features/auth/hooks/useAuthMutations';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ShieldCheck, AlertCircle, Loader2, Info } from 'lucide-react';
+import { ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function AdminLoginPage() {
@@ -18,13 +18,12 @@ export default function AdminLoginPage() {
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: 'admin@dfxnikah.com',
-      password: 'password123',
+      email: '',
+      password: '',
     },
   });
 
@@ -48,29 +47,6 @@ export default function AdminLoginPage() {
           <p className="text-xs text-slate-400">
             DFX Nikah Business Operations & Member Management
           </p>
-        </div>
-
-        {/* Development Configurable Mock Auth Card */}
-        <div className="p-3.5 rounded-xl bg-slate-950/80 border border-emerald-500/20 text-xs text-slate-300 space-y-2">
-          <div className="flex items-center gap-1.5 text-emerald-400 font-semibold">
-            <Info className="h-4 w-4 shrink-0" />
-            <span>Development Quick-Login</span>
-          </div>
-          <p className="text-[11px] text-slate-400">
-            Click below to auto-fill development credentials (configurable mock authentication):
-          </p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setValue('email', 'admin@dfxnikah.com');
-              setValue('password', 'password123');
-            }}
-            className="w-full text-xs border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 h-7"
-          >
-            Use admin@dfxnikah.com
-          </Button>
         </div>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">

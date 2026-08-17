@@ -1,59 +1,90 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Users, Sparkles } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import Link from 'next/link';
 import { DataTable, Column } from '@/components/admin/DataTable';
-import { MemberDTO } from '@/domain/member/types';
 import { MemberDetailsModal } from '@/components/admin/MemberDetailsModal';
+import { AdminMemberItem, MemberAccountStatus } from '@/features/admin/api/adminApi';
+import { useAdminMembers, useAdminMemberDetail, useUpdateMemberStatus } from '@/features/admin/hooks/useAdminQueries';
+
+/**
+ * Tab set corrected to the real `users.account_status` CHECK constraint
+ * (ACTIVE|SUSPENDED|DELETED|BANNED) — the old tabs (Pending Approval,
+ * Reported, Archived) referenced statuses that never existed in the DB
+ * (Stage 13A audit finding, matches the backend's own flagged mismatch in
+ * `admin.types.ts`). Filtering happens client-side over one fetched page,
+ * same as before — `GET /admin/members` doesn't support an "OR" filter
+ * across gender/tier/verification, so tabs remain a client-side view over
+ * real data rather than N separate server calls.
+ */
+type TabId = 'all' | 'male' | 'female' | 'premium' | 'verified' | 'suspended' | 'banned' | 'deleted';
+
+const TABS: { id: TabId; label: string }[] = [
+  { id: 'all', label: 'All Members' },
+  { id: 'male', label: 'Male Profiles' },
+  { id: 'female', label: 'Female Profiles' },
+  { id: 'premium', label: 'Premium Members' },
+  { id: 'verified', label: 'Verified Members' },
+  { id: 'suspended', label: 'Suspended' },
+  { id: 'banned', label: 'Banned' },
+  { id: 'deleted', label: 'Deleted' },
+];
 
 export default function AdminMembersPage() {
-  const [activeTab, setActiveTab] = useState<'all' | 'male' | 'female' | 'premium' | 'verified' | 'pending' | 'blocked' | 'reported' | 'deleted' | 'archived'>('all');
-  const [selectedMember, setSelectedMember] = useState<MemberDTO | null>(null);
+  const [activeTab, setActiveTab] = useState<TabId>('all');
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const tabs = [
-    { id: 'all', label: 'All Members', count: 48290 },
-    { id: 'male', label: 'Male Profiles', count: 28140 },
-    { id: 'female', label: 'Female Profiles', count: 20150 },
-    { id: 'premium', label: 'Premium Members', count: 1420 },
-    { id: 'verified', label: 'Verified Members', count: 12400 },
-    { id: 'pending', label: 'Pending Approval', count: 24 },
-    { id: 'blocked', label: 'Blocked Members', count: 14 },
-    { id: 'reported', label: 'Reported Members', count: 6 },
-    { id: 'deleted', label: 'Deleted Members', count: 180 },
-    { id: 'archived', label: 'Archived Members', count: 320 },
-  ];
+  // One real page fetched (server-side page/pageSize IS supported — 100 is a
+  // reasonable single-page size for the admin console; deeper pagination is
+  // a follow-up if the member base grows past this).
+  const { data, isLoading } = useAdminMembers({ page: 1, pageSize: 100 });
+  const updateStatus = useUpdateMemberStatus();
 
-  const [members, setMembers] = useState<MemberDTO[]>([
-    { id: '#1001', name: 'Zaid Rahman', gender: 'Male', age: 28, location: 'Mumbai, India', tier: 'GOLD', verificationLevel: 'Level 3 Govt ID', status: 'ACTIVE', createdAt: '2026-08-01', phone: '+91 98765 43210', occupation: 'Software Engineer', education: 'B.Tech CS' },
-    { id: '#1002', name: 'Fatima Al-Hassan', gender: 'Female', age: 25, location: 'Hyderabad, India', tier: 'PLATINUM', verificationLevel: 'Level 3 Govt ID', status: 'ACTIVE', createdAt: '2026-08-02', phone: '+91 98765 43211', occupation: 'Architect', education: 'M.Arch' },
-    { id: '#1003', name: 'Tariq Mahmood', gender: 'Male', age: 31, location: 'Bangalore, India', tier: 'FREE', verificationLevel: 'Level 2 Selfie', status: 'PENDING_APPROVAL', createdAt: '2026-08-03', phone: '+91 98765 43212', occupation: 'Product Manager', education: 'MBA' },
-    { id: '#1004', name: 'Aisha Siddiqui', gender: 'Female', age: 24, location: 'Delhi, India', tier: 'GOLD', verificationLevel: 'Level 1 Contact', status: 'ACTIVE', createdAt: '2026-08-04', phone: '+91 98765 43213', occupation: 'Doctor (MBBS)', education: 'MBBS' },
-  ]);
+  const members = useMemo(() => data?.data ?? [], [data]);
 
-  const handleStatusChange = (id: string, newStatus: string) => {
-    setMembers((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, status: newStatus as MemberDTO['status'] } : m))
-    );
+  const filteredMembers = useMemo(() => {
+    return members.filter((m) => {
+      if (activeTab === 'male') return m.gender === 'male' || m.gender === 'Male';
+      if (activeTab === 'female') return m.gender === 'female' || m.gender === 'Female';
+      if (activeTab === 'premium') return m.tier === 'GOLD' || m.tier === 'PLATINUM';
+      if (activeTab === 'verified') return m.isVerified;
+      if (activeTab === 'suspended') return m.status === 'SUSPENDED';
+      if (activeTab === 'banned') return m.status === 'BANNED';
+      if (activeTab === 'deleted') return m.status === 'DELETED';
+      return true;
+    });
+  }, [members, activeTab]);
+
+  const tabCounts = useMemo(() => {
+    return {
+      all: members.length,
+      male: members.filter((m) => m.gender === 'male' || m.gender === 'Male').length,
+      female: members.filter((m) => m.gender === 'female' || m.gender === 'Female').length,
+      premium: members.filter((m) => m.tier === 'GOLD' || m.tier === 'PLATINUM').length,
+      verified: members.filter((m) => m.isVerified).length,
+      suspended: members.filter((m) => m.status === 'SUSPENDED').length,
+      banned: members.filter((m) => m.status === 'BANNED').length,
+      deleted: members.filter((m) => m.status === 'DELETED').length,
+    };
+  }, [members]);
+
+  // Real ADM.003 call — backend derives the acting admin from the JWT and writes audit_logs itself; never trust anything client-supplied beyond the target status.
+  const handleStatusChange = (id: string, newStatus: MemberAccountStatus) => {
+    updateStatus.mutate({ id, status: newStatus });
   };
 
-  const handleViewProfile = (member: MemberDTO) => {
-    setSelectedMember(member);
+  const handleViewProfile = (member: AdminMemberItem) => {
+    setSelectedMemberId(member.id);
     setIsModalOpen(true);
   };
 
-  const filteredMembers = members.filter((m) => {
-    if (activeTab === 'male') return m.gender === 'Male';
-    if (activeTab === 'female') return m.gender === 'Female';
-    if (activeTab === 'premium') return m.tier === 'GOLD' || m.tier === 'PLATINUM';
-    if (activeTab === 'verified') return m.verificationLevel.includes('Level 3');
-    if (activeTab === 'pending') return m.status === 'PENDING_APPROVAL';
-    return true;
-  });
+  // ADM.002 — real detail call for the currently-open member (fresher than the list row it was opened from).
+  const { data: memberDetail } = useAdminMemberDetail(isModalOpen ? selectedMemberId : null);
+  const selectedMember = memberDetail ?? members.find((m) => m.id === selectedMemberId) ?? null;
 
-  const columns: Column<MemberDTO>[] = [
+  const columns: Column<AdminMemberItem>[] = [
     { header: 'Member ID', accessorKey: 'id', sortable: true },
     {
       header: 'Name',
@@ -62,9 +93,9 @@ export default function AdminMembersPage() {
     },
     {
       header: 'Gender & Age',
-      cell: (row) => <span className="text-slate-600 dark:text-slate-300">{row.gender}, {row.age} yrs</span>,
+      cell: (row) => <span className="text-slate-600 dark:text-slate-300">{row.gender ?? '—'}{row.age ? `, ${row.age} yrs` : ''}</span>,
     },
-    { header: 'Location', accessorKey: 'location' },
+    { header: 'Location', cell: (row) => <span>{row.location ?? '—'}</span> },
     {
       header: 'Tier',
       cell: (row) => (
@@ -83,7 +114,11 @@ export default function AdminMembersPage() {
     },
     {
       header: 'Verification',
-      cell: (row) => <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[11px]">✓ {row.verificationLevel}</span>,
+      cell: (row) => (
+        <span className={`font-mono text-[11px] ${row.isVerified ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`}>
+          {row.isVerified ? '✓ ' : ''}{row.verificationLevel}
+        </span>
+      ),
     },
     {
       header: 'Status',
@@ -115,6 +150,7 @@ export default function AdminMembersPage() {
             size="sm"
             variant={row.status === 'ACTIVE' ? 'destructive' : 'default'}
             onClick={() => handleStatusChange(row.id, row.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}
+            disabled={updateStatus.isPending}
             className={`text-[11px] h-7 px-2 ${row.status === 'ACTIVE' ? 'bg-rose-600 hover:bg-rose-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'}`}
           >
             {row.status === 'ACTIVE' ? 'Suspend' : 'Activate'}
@@ -132,22 +168,17 @@ export default function AdminMembersPage() {
             <Users className="h-5 w-5 text-purple-600 dark:text-purple-400" /> Member Management Center
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Matrimonial Profile Governance: Male, Female, Premium, Verified, Approvals & Moderation.
+            Matrimonial Profile Governance: Male, Female, Premium, Verified & Account Status.
           </p>
         </div>
-        <Link href="/admin/demo-data">
-          <Button size="sm" className="bg-purple-600 hover:bg-purple-500 text-xs text-white">
-            <Sparkles className="h-3.5 w-3.5 mr-1" /> Demo Data Manager
-          </Button>
-        </Link>
       </div>
 
       {/* Navigation Sub-Tabs */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2 border-b border-slate-200 dark:border-slate-800 scrollbar-none">
-        {tabs.map((tab) => (
+        {TABS.map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setActiveTab(tab.id as typeof activeTab)}
+            onClick={() => setActiveTab(tab.id)}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               activeTab === tab.id
                 ? 'bg-purple-100 dark:bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-500/30'
@@ -156,7 +187,7 @@ export default function AdminMembersPage() {
           >
             <span>{tab.label}</span>
             <span className="font-mono text-[10px] px-1.5 py-0.2 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-              {tab.count}
+              {tabCounts[tab.id]}
             </span>
           </button>
         ))}
@@ -166,6 +197,8 @@ export default function AdminMembersPage() {
       <DataTable
         data={filteredMembers}
         columns={columns}
+        totalCount={data?.total}
+        isLoading={isLoading}
         onRowClick={handleViewProfile}
         searchPlaceholder="Search members by name, ID, city..."
       />

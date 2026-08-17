@@ -1,8 +1,7 @@
 'use client';
 
 import React from 'react';
-import { useNotifications, useMarkNotificationRead } from '@/features/notifications/hooks/useNotificationQueries';
-import { useNotificationStore } from '@/features/notifications/store/useNotificationStore';
+import { useNotifications, useMarkNotificationRead, useMarkAllRead } from '@/features/notifications/hooks/useNotificationQueries';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,10 +11,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 
 export default function NotificationsPage() {
-  const { isLoading } = useNotifications();
-  const notifications = useNotificationStore(state => state.notifications);
+  const { data: notifications = [], isLoading } = useNotifications({ limit: 50 });
   const markAsReadMutation = useMarkNotificationRead();
-  const markAllAsRead = useNotificationStore(state => state.markAllAsRead);
+  const markAllReadMutation = useMarkAllRead();
 
   const getIcon = (type: string) => {
     switch(type) {
@@ -35,7 +33,7 @@ export default function NotificationsPage() {
   };
 
   const handleMarkAll = () => {
-    markAllAsRead();
+    markAllReadMutation.mutate();
   };
 
   const renderList = (filterType: 'all' | 'unread' | 'system') => {

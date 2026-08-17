@@ -2,14 +2,16 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useAuth } from '@/providers/AuthProvider';
 import { useOnboardingStore } from '../store/useOnboardingStore';
-import { useVerificationStore } from '@/stores/verification.store';
+import { useVerificationStatus } from '@/features/verification/hooks/useVerificationQueries';
 import { onboardingFlowConfig, OnboardingStepId } from '../config/steps';
 import { OnboardingLayout } from '@/components/shared/layouts/OnboardingLayout';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle2, Clock, ShieldAlert, ArrowRight } from 'lucide-react';
+import { CheckCircle2, Clock, ShieldAlert, ArrowRight, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useMyProfile, useUpdateProfileSection, useUploadProfilePhoto } from '@/features/profile/hooks/useProfileQueries';
+import { ProfileSection } from '@/features/profile/api/profileApi';
+import { extractDraftFromProfile, hasCompletedOnboardingBackend } from '../utils/profileToDraft';
 
 import { BasicInfoForm } from '@/features/profile-forms/components/forms/BasicInfoForm';
 import {
@@ -23,6 +25,62 @@ import {
 } from '@/features/profile-forms/components/forms/ProfileForms';
 import { MediaUploader } from '@/features/profile-forms/components/MediaUploader';
 import { IdentityVerificationStep } from './IdentityVerificationStep';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Each onboarding step that collects profile data maps 1:1 onto a real
+// backend profile section (PATCH /profile/:section) — see
+// backend/src/modules/profile/profile.types.ts PROFILE_SECTIONS. Steps not
+// listed here (welcome, photo_upload, identity_verification) don't save a
+// profile section directly.
+// ─────────────────────────────────────────────────────────────────────────────
+const SECTION_BY_STEP: Partial<Record<OnboardingStepId, ProfileSection>> = {
+  basic_info: 'basic',
+  islamic_details: 'islamic',
+  personal_details: 'personal',
+  professional_details: 'professional',
+  family_details: 'family',
+  lifestyle: 'lifestyle',
+  about_me: 'about',
+  review: 'privacy',
+};
+
+// Named component (not an inline arrow assigned to a lowercase object key) so
+// it's recognized as a real component by the rules-of-hooks lint check — it
+// genuinely uses useUploadProfilePhoto()/useState internally.
+function PhotoUploadStep({ onNext }: { onNext: () => void }) {
+  const uploadMutation = useUploadProfilePhoto();
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="space-y-6">
+      <MediaUploader
+        maxFiles={3}
+        onUpload={async (file) => {
+          setError(null);
+          try {
+            // Real upload (POST /profile/photos/upload) — no client-side
+            // blob URL is treated as persisted; the photo only "exists"
+            // once the backend confirms it.
+            await uploadMutation.mutateAsync(file);
+          } catch (err) {
+            setError(err instanceof Error ? err.message : 'Failed to upload photo. Please try again.');
+          }
+        }}
+      />
+      {error && (
+        <div className="p-3 bg-destructive/10 text-destructive text-xs rounded-xl flex items-center gap-2 font-medium">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      <div className="flex justify-end pt-4 border-t border-border mt-6">
+        <Button onClick={onNext} className="px-8 bg-primary text-primary-foreground rounded-xl text-sm font-semibold">
+          Continue
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Step component registry — maps each step ID to its UI component
@@ -42,38 +100,23 @@ const StepComponents: Record<OnboardingStepId, React.ElementType> = {
       </button>
     </div>
   ),
-  'basic_info': ({ defaultValues, onSubmit }) => <BasicInfoForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'islamic_details': ({ defaultValues, onSubmit }) => <IslamicDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'personal_details': ({ defaultValues, onSubmit }) => <PersonalDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'professional_details': ({ defaultValues, onSubmit }) => <ProfessionalDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'family_details': ({ defaultValues, onSubmit }) => <FamilyDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'lifestyle': ({ defaultValues, onSubmit }) => <LifestyleForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'about_me': ({ defaultValues, onSubmit }) => <AboutForm defaultValues={defaultValues} onSubmit={onSubmit} />,
-  'photo_upload': ({ onNext }: { onNext: () => void }) => (
-    <div className="space-y-6">
-      <MediaUploader
-        maxFiles={3}
-        onUpload={async (file) => {
-          console.log('[DEV] Photo upload placeholder:', file);
-          await new Promise((resolve) => setTimeout(resolve, 800));
-        }}
-      />
-      <div className="flex justify-end pt-4 border-t border-border mt-6">
-        <Button onClick={onNext} className="px-8 bg-primary text-primary-foreground rounded-xl text-sm font-semibold">
-          Continue
-        </Button>
-      </div>
-    </div>
-  ),
+  'basic_info': ({ defaultValues, onSubmit, isLoading }) => <BasicInfoForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'islamic_details': ({ defaultValues, onSubmit, isLoading }) => <IslamicDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'personal_details': ({ defaultValues, onSubmit, isLoading }) => <PersonalDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'professional_details': ({ defaultValues, onSubmit, isLoading }) => <ProfessionalDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'family_details': ({ defaultValues, onSubmit, isLoading }) => <FamilyDetailsForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'lifestyle': ({ defaultValues, onSubmit, isLoading }) => <LifestyleForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'about_me': ({ defaultValues, onSubmit, isLoading }) => <AboutForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />,
+  'photo_upload': PhotoUploadStep,
   'identity_verification': ({ onNext }: { onNext: () => void }) => (
     <IdentityVerificationStep onNext={onNext} onSkip={onNext} />
   ),
-  'review': ({ defaultValues, onSubmit }) => (
+  'review': ({ defaultValues, onSubmit, isLoading }) => (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Almost done! Set your privacy preferences before submitting your profile.
       </p>
-      <PrivacySettingsForm defaultValues={defaultValues} onSubmit={onSubmit} />
+      <PrivacySettingsForm defaultValues={defaultValues} onSubmit={onSubmit} isLoading={isLoading} />
     </div>
   ),
 };
@@ -81,35 +124,30 @@ const StepComponents: Record<OnboardingStepId, React.ElementType> = {
 // ─────────────────────────────────────────────────────────────────────────────
 // Dynamic Completion Screen
 //
-// Reads actual identity verification status from useVerificationStore.
-// Does NOT hardcode "Under Review" — reflects the real submission state.
+// Reads actual identity verification status from the real backend
+// (GET /verification/status via useVerificationStatus) — Stage 8. Does NOT
+// hardcode "Under Review" — reflects the real submission state.
 // IMPORTANT: Does NOT call logout() or clearSession(). Auth is preserved.
 // ─────────────────────────────────────────────────────────────────────────────
 function CompletionScreen() {
   const router = useRouter();
-  const { user } = useAuth();
-  const getUserVerification = useVerificationStore((state) => state.getUserVerification);
-  const userId = user?.id || 'usr-current';
-  const verificationRecord = getUserVerification(userId);
+  const { data: verification } = useVerificationStatus();
 
-  const verificationStatus = verificationRecord?.status ?? 'NOT_STARTED';
+  const verificationStatus = verification?.status ?? 'NOT_STARTED';
 
   const verificationLabel: Record<string, string> = {
     NOT_STARTED: 'Not Submitted',
-    UNVERIFIED: 'Not Submitted',
     PENDING: 'Submitted — Awaiting Review',
     UNDER_REVIEW: 'Under Review',
     APPROVED: 'Approved ✓',
-    VERIFIED: 'Verified ✓',
     REJECTED: 'Action Required',
-    RESUBMISSION_REQUIRED: 'Resubmission Requested',
-    EXPIRED: 'Expired',
+    RESUBMIT: 'Resubmission Requested',
   };
 
   const statusLabel = verificationLabel[verificationStatus] ?? 'Not Submitted';
   const isUnderReview = verificationStatus === 'UNDER_REVIEW' || verificationStatus === 'PENDING';
-  const isApproved = verificationStatus === 'APPROVED' || verificationStatus === 'VERIFIED';
-  const isNotSubmitted = verificationStatus === 'NOT_STARTED' || verificationStatus === 'UNVERIFIED';
+  const isApproved = verificationStatus === 'APPROVED';
+  const isNotSubmitted = verificationStatus === 'NOT_STARTED';
 
   return (
     <div className="min-h-screen bg-[#FAF7F5] flex items-center justify-center px-4 font-sans">
@@ -137,7 +175,10 @@ function CompletionScreen() {
             Your Status
           </h2>
 
-          {/* Profile completion */}
+          {/* Profile completion — this screen is only reached after every
+              required section, including privacy, was actually saved to the
+              backend (see OnboardingWizard.handleNext), so "Complete" is a
+              real, not a fabricated, claim. */}
           <div className="flex items-center gap-3">
             <CheckCircle2 className="h-5 w-5 text-emerald-500 shrink-0" />
             <div>
@@ -196,8 +237,8 @@ function CompletionScreen() {
 export function OnboardingWizard() {
   const router = useRouter();
   const [mounted, setMounted] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
   const [showCompletion, setShowCompletion] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const {
     currentStepIndex,
@@ -208,12 +249,40 @@ export function OnboardingWizard() {
     markOnboardingComplete,
   } = useOnboardingStore();
 
+  const updateSectionMutation = useUpdateProfileSection();
+  // Loads the real backend profile once on mount — this is what makes
+  // onboarding resumable/synchronized across devices and sessions, and what
+  // proves (not guesses) whether the wizard was already completed before.
+  const { data: backendProfile, isLoading: profileLoading } = useMyProfile();
+
   useEffect(() => {
     const t = setTimeout(() => setMounted(true), 0);
     return () => clearTimeout(t);
   }, []);
 
-  if (!mounted) return null;
+  // Reconcile local draft/onboarding-status with the backend-authoritative
+  // profile. Backend values always win over whatever is in local draft —
+  // never the reverse (per the "must never override authoritative backend
+  // data" requirement).
+  useEffect(() => {
+    if (!backendProfile) return;
+
+    updateDraft(extractDraftFromProfile(backendProfile));
+
+    if (hasCompletedOnboardingBackend(backendProfile)) {
+      markOnboardingComplete();
+      router.replace('/home');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [backendProfile]);
+
+  if (!mounted || profileLoading) return null;
+
+  // Already completed per the backend — the effect above is about to
+  // redirect; render nothing in the meantime rather than flashing step 1.
+  if (backendProfile && hasCompletedOnboardingBackend(backendProfile)) {
+    return null;
+  }
 
   // Show the completion/success screen after wizard finishes
   if (showCompletion) {
@@ -229,19 +298,27 @@ export function OnboardingWizard() {
       updateDraft(data);
     }
 
+    const section = SECTION_BY_STEP[currentStepConfig.id];
+    if (section) {
+      setSaveError(null);
+      try {
+        // Real PATCH /profile/:section — only advance once the backend
+        // actually confirms the save. No fake "saved" state before this
+        // resolves.
+        await updateSectionMutation.mutateAsync({ section, data: data ?? {} });
+      } catch (err) {
+        setSaveError(err instanceof Error ? err.message : 'Failed to save this section. Please try again.');
+        return; // do not advance — the user can retry
+      }
+    }
+
     const isLastStep = currentStepIndex === totalSteps - 1;
 
     if (isLastStep) {
-      setIsSaving(true);
-      // Simulate async profile submission (replace with real API call on integration)
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      setIsSaving(false);
-
-      // Mark onboarding as complete — does NOT call logout() or clearSession()
-      // Auth session remains intact. Dashboard becomes accessible.
+      // Reached only after the privacy section (this step's own backend
+      // save, above) succeeded — markOnboardingComplete is now a record of
+      // a real event, not a fake delay.
       markOnboardingComplete();
-
-      // Show dynamic completion screen instead of navigating immediately
       setShowCompletion(true);
     } else {
       nextStep();
@@ -249,6 +326,7 @@ export function OnboardingWizard() {
   };
 
   const handleBack = () => {
+    setSaveError(null);
     if (currentStepIndex === 0) {
       // On the welcome step, back goes to /home (user is already authenticated)
       // NOT to /auth/login and NOT to the public landing page
@@ -268,6 +346,12 @@ export function OnboardingWizard() {
       canSkip={currentStepConfig.isSkippable}
       onSkip={() => handleNext()}
     >
+      {saveError && (
+        <div className="mb-4 p-3 bg-destructive/10 text-destructive text-xs rounded-xl flex items-center gap-2 font-medium">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
       <AnimatePresence mode="wait">
         <motion.div
           key={currentStepIndex}
@@ -281,7 +365,7 @@ export function OnboardingWizard() {
             defaultValues={draftData}
             onSubmit={handleNext}
             onNext={() => handleNext()}
-            isLoading={isSaving}
+            isLoading={updateSectionMutation.isPending}
           />
         </motion.div>
       </AnimatePresence>

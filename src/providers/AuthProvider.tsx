@@ -1,22 +1,29 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { demoUser } from '@/lib/mock/users';
+import { authService } from '@/features/auth/api/authService';
+import type { AuthResponse } from '@/features/auth/types';
 
-export type Role = 'USER' | 'ADMIN' | 'SUPER_ADMIN' | 'MODERATOR';
+export type Role = 'MEMBER' | 'ADMIN' | 'SUPER_ADMIN';
 
-interface AuthUser extends Omit<typeof demoUser, 'id'> {
+export interface AuthUser {
   id: string;
+  email: string;
+  name?: string;
+  firstName?: string;
+  avatar?: string;
+  location?: string;
   roles: Role[];
+  isVerified?: boolean;
 }
 
 interface AuthContextType {
   user: AuthUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (token?: string, roles?: Role[], customUser?: Partial<AuthUser>, targetRoute?: string) => void;
-  logout: () => void;
+  login: (session: AuthResponse, targetRoute?: string) => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -24,93 +31,139 @@ const AuthContext = createContext<AuthContextType>({
   isAuthenticated: false,
   isLoading: true,
   login: () => {},
-  logout: () => {},
+  logout: async () => {},
 });
 
-const mockAuthUser: AuthUser = {
-  ...demoUser,
-  roles: ['USER'],
-};
+function primaryRoleOf(roles: Role[]): Role {
+  if (roles.includes('SUPER_ADMIN')) return 'SUPER_ADMIN';
+  if (roles.includes('ADMIN')) return 'ADMIN';
+  return 'MEMBER';
+}
+
+function clearClientAuthState() {
+  localStorage.removeItem('auth-token');
+  localStorage.removeItem('dfx-user-data');
+  document.cookie = 'auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; path=/';
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
 
+  // On mount: if a token is present, verify it against the backend
+  // (GET /auth/session). This is the ONLY path that can ever set
+  // isAuthenticated=true — there is no fabricated/fallback session. An
+  // invalid, expired, or missing token always results in isAuthenticated=false
+  // and any stale local auth state is cleared.
   useEffect(() => {
-    const token = typeof window !== 'undefined' ? localStorage.getItem('auth-token') : null;
-    const storedUserData = typeof window !== 'undefined' ? localStorage.getItem('dfx-user-data') : null;
-    
-    if (token) {
-      let parsedUser = mockAuthUser;
-      try {
-        if (storedUserData) {
-          parsedUser = { ...mockAuthUser, ...JSON.parse(storedUserData) };
-        }
-      } catch {
-        parsedUser = mockAuthUser;
+    let cancelled = false;
+
+    async function verifySession() {
+      const token = localStorage.getItem('auth-token');
+      if (!token) {
+        setIsLoading(false);
+        return;
       }
 
-      const t = setTimeout(() => {
-        setUser(parsedUser);
+      try {
+        const session = await authService.getSession(token);
+        if (cancelled) return;
+
+        if (!session.isAuthenticated) {
+          clearClientAuthState();
+          setUser(null);
+          setIsLoading(false);
+          return;
+        }
+
+        // GET /auth/session only returns {id, email, roles} — identity and
+        // scope are always taken from THIS backend-verified response.
+        // Display-only fields (name, avatar, etc.) that the session endpoint
+        // does not return are read from the last-known local copy purely for
+        // UI purposes; they carry no authorization weight.
+        let displayFields: Partial<AuthUser> = {};
+        try {
+          const stored = localStorage.getItem('dfx-user-data');
+          if (stored) displayFields = JSON.parse(stored);
+        } catch {
+          displayFields = {};
+        }
+
+        setUser({
+          ...displayFields,
+          id: session.user.id,
+          email: session.user.email,
+          roles: session.user.roles as Role[],
+        });
         setIsLoading(false);
-      }, 100);
-      return () => clearTimeout(t);
-    } else {
-      const t = setTimeout(() => setIsLoading(false), 0);
-      return () => clearTimeout(t);
+      } catch {
+        if (cancelled) return;
+        // Token invalid/expired/backend unreachable — never fabricate a
+        // replacement session; fail closed.
+        clearClientAuthState();
+        setUser(null);
+        setIsLoading(false);
+      }
     }
+
+    verifySession();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const login = (
-    token: string = 'mock-jwt-token', 
-    roles: Role[] = ['USER'], 
-    customUser?: Partial<AuthUser>,
-    targetRoute?: string
-  ) => {
-    localStorage.setItem('auth-token', token);
-    document.cookie = `auth-token=${token}; path=/; max-age=86400`; 
+  const login = useCallback(
+    (session: AuthResponse, targetRoute?: string) => {
+      localStorage.setItem('auth-token', session.token);
+      document.cookie = `auth-token=${session.token}; path=/; max-age=86400`;
 
-    let primaryRole: Role = 'USER';
-    if (roles.includes('SUPER_ADMIN')) primaryRole = 'SUPER_ADMIN';
-    else if (roles.includes('ADMIN')) primaryRole = 'ADMIN';
+      const roles = session.user.roles as Role[];
+      const userData: AuthUser = {
+        id: session.user.id,
+        email: session.user.email,
+        name: session.user.name,
+        roles,
+        isVerified: session.user.isVerified,
+      };
 
-    document.cookie = `user-role=${primaryRole}; path=/; max-age=86400`;
+      localStorage.setItem('dfx-user-data', JSON.stringify(userData));
+      setUser(userData);
 
-    const userData: AuthUser = {
-      ...mockAuthUser,
-      ...customUser,
-      id: customUser?.id || mockAuthUser.id,
-      name: customUser?.name || mockAuthUser.name,
-      email: customUser?.email || mockAuthUser.email,
-      roles,
-    };
+      const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const callbackUrl = params?.get('callbackUrl');
+      const primaryRole = primaryRoleOf(roles);
 
-    localStorage.setItem('dfx-user-data', JSON.stringify(userData));
-    setUser(userData);
-    
-    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const callbackUrl = params?.get('callbackUrl');
+      if (targetRoute) {
+        router.push(targetRoute);
+      } else if (primaryRole === 'SUPER_ADMIN') {
+        router.push(callbackUrl || '/super-admin/dashboard');
+      } else if (primaryRole === 'ADMIN') {
+        router.push(callbackUrl || '/admin/dashboard');
+      } else {
+        router.push(callbackUrl || '/home');
+      }
+    },
+    [router]
+  );
 
-    if (targetRoute) {
-      router.push(targetRoute);
-    } else if (primaryRole === 'SUPER_ADMIN') {
-      router.push(callbackUrl || '/super-admin/dashboard');
-    } else if (primaryRole === 'ADMIN') {
-      router.push(callbackUrl || '/admin/dashboard');
-    } else {
-      router.push(callbackUrl || '/home');
+  const logout = useCallback(async () => {
+    const token = localStorage.getItem('auth-token');
+    if (token) {
+      try {
+        // Genuinely revokes the session server-side (POST /auth/logout).
+        // Best-effort: if the backend is unreachable we still clear local
+        // state below so the frontend never appears logged-in while it
+        // cannot confirm the session status.
+        await authService.logout(token);
+      } catch {
+        // intentionally swallowed — see comment above
+      }
     }
-  };
-
-  const logout = () => {
-    localStorage.removeItem('auth-token');
-    localStorage.removeItem('dfx-user-data');
-    document.cookie = 'auth-token=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; path=/';
-    document.cookie = 'user-role=; path=/; expires=Thu, 01 Jan 1970 00:00:01 GMT; path=/';
+    clearClientAuthState();
     setUser(null);
     router.push('/auth/login');
-  };
+  }, [router]);
 
   return (
     <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, login, logout }}>

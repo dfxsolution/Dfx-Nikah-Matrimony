@@ -1,26 +1,27 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+/**
+ * UI-only interaction state (like/save/skip/block/report) — none of these
+ * have a backend endpoint in the frozen Matching/Interests contract, so they
+ * stay local-only, out of scope for Stage 6. Interest send/accept/reject/
+ * withdraw/shortlist state was REMOVED from this store in Stage 6 — that is
+ * now real server state, sourced from GET /relationships/:userId via
+ * src/features/interests/hooks/useRelationship.ts, never local/mocked.
+ */
 interface InteractionState {
-  sentInterests: Record<string, boolean>;
-  acceptedInterests: Record<string, boolean>;
   likedProfiles: Record<string, boolean>;
   savedProfiles: Record<string, boolean>;
   skippedProfiles: Record<string, boolean>;
   blockedProfiles: Record<string, boolean>;
   reportedProfiles: Record<string, boolean>;
 
-  markInterestSent: (profileId: string) => void;
-  withdrawInterest: (profileId: string) => void;
-  acceptInterest: (profileId: string) => void;
   toggleLike: (profileId: string) => boolean;
   toggleSave: (profileId: string) => boolean;
   skipProfile: (profileId: string) => void;
   blockProfile: (profileId: string) => void;
   reportProfile: (profileId: string, reason?: string) => void;
 
-  isInterestSent: (profileId: string) => boolean;
-  isInterestAccepted: (profileId: string) => boolean;
   isLiked: (profileId: string) => boolean;
   isSaved: (profileId: string) => boolean;
   isSkipped: (profileId: string) => boolean;
@@ -31,40 +32,11 @@ interface InteractionState {
 export const useInteractionStore = create<InteractionState>()(
   persist(
     (set, get) => ({
-      sentInterests: {},
-      acceptedInterests: {
-        'm_002': true, // Aisha Al-Hashimi default mutual match
-        'rec-2': true,
-        'match-2': true,
-      },
       likedProfiles: {},
       savedProfiles: {},
       skippedProfiles: {},
       blockedProfiles: {},
       reportedProfiles: {},
-
-      markInterestSent: (profileId: string) => {
-        set((state) => ({
-          sentInterests: { ...state.sentInterests, [profileId]: true },
-        }));
-      },
-
-      withdrawInterest: (profileId: string) => {
-        set((state) => {
-          const nextSent = { ...state.sentInterests };
-          delete nextSent[profileId];
-          const nextAccepted = { ...state.acceptedInterests };
-          delete nextAccepted[profileId];
-          return { sentInterests: nextSent, acceptedInterests: nextAccepted };
-        });
-      },
-
-      acceptInterest: (profileId: string) => {
-        set((state) => ({
-          sentInterests: { ...state.sentInterests, [profileId]: true },
-          acceptedInterests: { ...state.acceptedInterests, [profileId]: true },
-        }));
-      },
 
       toggleLike: (profileId: string) => {
         const current = !!get().likedProfiles[profileId];
@@ -102,8 +74,6 @@ export const useInteractionStore = create<InteractionState>()(
         }));
       },
 
-      isInterestSent: (profileId: string) => !!get().sentInterests[profileId],
-      isInterestAccepted: (profileId: string) => !!get().acceptedInterests[profileId],
       isLiked: (profileId: string) => !!get().likedProfiles[profileId],
       isSaved: (profileId: string) => !!get().savedProfiles[profileId],
       isSkipped: (profileId: string) => !!get().skippedProfiles[profileId],

@@ -132,7 +132,7 @@ export function MatchFeed() {
               profile={{
                 id: profile.id,
                 name: profile.name,
-                age: profile.age,
+                age: profile.age ?? 0,
                 location: `${profile.location?.city || 'Location'}, ${profile.location?.country || 'UK'}`,
                 profession: profile.profession || 'Professional',
                 education: profile.education || 'Graduate',

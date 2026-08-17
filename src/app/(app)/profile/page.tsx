@@ -101,28 +101,19 @@ function MyProfilePageContent() {
     }
   };
 
-  const handleDeletePhoto = async (url: string) => {
-    if (profile.photos.length <= 1) {
-      addToast("Matrimonial profiles require at least one photo.", "warning");
-      return;
-    }
-    try {
-      await profileService.deletePhoto(url);
-      await refetch();
-      addToast("Photo deleted.", "info");
-    } catch (err) {
-      console.error(err);
-    }
+  // Photo delete / set-primary are not wired to the backend yet: neither
+  // GET /profile/me nor POST /profile/photos/upload ever returns a photo id,
+  // only a URL — but DELETE /profile/photos/:photoId and
+  // POST /profile/photos/:photoId/primary both require one. This is a
+  // documented backend contract gap (see docs/STAGE-5-PROFILE-INTEGRATION.md
+  // §"Backend contract gaps"), not a missing frontend feature — showing a
+  // clear message here instead of silently pretending it worked.
+  const handleDeletePhoto = async () => {
+    addToast("Photo removal isn't available yet — check back soon.", "info");
   };
 
-  const handleSetPrimary = async (url: string) => {
-    try {
-      await profileService.setPrimaryPhoto(url);
-      await refetch();
-      addToast("Primary photo updated!", "success");
-    } catch (err) {
-      console.error(err);
-    }
+  const handleSetPrimary = async () => {
+    addToast("Setting a primary photo isn't available yet — check back soon.", "info");
   };
 
   const highlightChips = [
@@ -391,21 +382,27 @@ function MyProfilePageContent() {
                 <div className="flex items-center justify-between">
                   <span>Last Active</span>
                   <span className="font-bold text-emerald-600 flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> Active Today
+                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" /> {profile.lastActive ? new Date(profile.lastActive).toLocaleDateString() : 'Recently'}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Identity Verification</span>
-                  <span className="font-bold text-emerald-600 flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5" /> Verified
-                  </span>
+                  {profile.isVerified ? (
+                    <span className="font-bold text-emerald-600 flex items-center gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5" /> Verified
+                    </span>
+                  ) : (
+                    <span className="font-bold text-muted-foreground flex items-center gap-1">
+                      Not Verified
+                    </span>
+                  )}
                 </div>
                 <div className="pt-2 border-t border-border/20 space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[11px] font-bold text-foreground">Profile Completion</span>
-                    <span className="text-[11px] font-bold text-primary">75%</span>
+                    <span className="text-[11px] font-bold text-primary">{profile.completionScore}%</span>
                   </div>
-                  <Progress value={75} className="h-1.5 bg-[#FCF9F7]" />
+                  <Progress value={profile.completionScore} className="h-1.5 bg-[#FCF9F7]" />
                 </div>
               </div>
             </ProfileSection>
@@ -445,15 +442,17 @@ function MyProfilePageContent() {
                   {/* Photo Actions Overlay */}
                   <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 flex flex-col justify-end p-2 transition-all gap-1.5">
                     {idx !== 0 && (
-                      <button 
-                        onClick={() => handleSetPrimary(photoUrl)}
+                      <button
+                        onClick={handleSetPrimary}
+                        title="Not available yet"
                         className="w-full bg-white text-foreground hover:bg-muted flex items-center justify-center gap-1 py-1 rounded-lg text-[10px] font-bold transition-colors"
                       >
                         <Check className="h-3 w-3" /> Make Primary
                       </button>
                     )}
-                    <button 
-                      onClick={() => handleDeletePhoto(photoUrl)}
+                    <button
+                      onClick={handleDeletePhoto}
+                      title="Not available yet"
                       className="w-full bg-destructive text-white hover:bg-destructive/90 flex items-center justify-center gap-1 py-1 rounded-lg text-[10px] font-bold transition-colors"
                     >
                       <Trash2 className="h-3 w-3" /> Delete

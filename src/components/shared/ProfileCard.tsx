@@ -2,7 +2,6 @@
 
 import React from 'react';
 import Image from 'next/image';
-import { MatchProfile } from '@/stores/match.store';
 import { InterestButton } from '@/components/shared/InterestButton';
 import { Badge } from '@/components/ui/badge';
 import { useRouter } from 'next/navigation';
@@ -11,6 +10,31 @@ import { useUIStore } from '@/stores/ui.store';
 import { useMatchActions } from '@/hooks/useMatchActions';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+/**
+ * Display shape this card renders (deliberately UI-shaped: flat `location`
+ * string, `photoUrl`, `verified`/`premium` booleans) — callers map their own
+ * domain type onto this before rendering (see MatchFeed.tsx). Was previously
+ * imported from the now-deleted `stores/match.store.ts`, whose Zustand store
+ * itself had zero real consumers (duplicate mock store flagged in the Stage
+ * 6 pre-integration audit) — only this type was actually used.
+ */
+export interface MatchProfile {
+  id: string;
+  name: string;
+  age: number;
+  location: string;
+  profession: string;
+  education: string;
+  sect: string;
+  practiceLevel: string;
+  photoUrl: string;
+  compatibilityScore: number;
+  verified: boolean;
+  premium: boolean;
+  bio?: string;
+  whyRecommended?: string[];
+}
 
 export interface ProfileCardProps {
   profile: MatchProfile;

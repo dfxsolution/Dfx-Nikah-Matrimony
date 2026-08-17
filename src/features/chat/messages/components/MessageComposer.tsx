@@ -5,15 +5,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Smile, Send, AlertTriangle, ShieldCheck, Lock } from 'lucide-react';
 import { useSendMessage } from '../../hooks/useChatQueries';
-import { useRelationshipStatus } from '@/features/relationship/hooks/useRelationship';
+import { useRelationshipStatus } from '@/features/interests/hooks/useRelationship';
+import { ApiRequestError } from '@/lib/api/httpClient';
 import { ChatModerationService } from '@/features/chat/services/chatModerationService';
-import { 
-  Dialog, 
-  DialogContent, 
-  DialogHeader, 
-  DialogTitle, 
-  DialogDescription, 
-  DialogFooter 
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter
 } from '@/components/ui/dialog';
 
 interface MessageComposerProps {
@@ -23,36 +24,37 @@ interface MessageComposerProps {
 
 export function MessageComposer({ conversationId, targetUserId }: MessageComposerProps) {
   const { data: relationship, isLoading: isRelLoading } = useRelationshipStatus(targetUserId);
-  const sendMessageMutation = useSendMessage();
-  
+  const sendMessageMutation = useSendMessage(conversationId);
+
   const [text, setText] = useState('');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [moderationWarning, setModerationWarning] = useState<string | null>(null);
 
   const emojis = ['😊', '❤️', '🤲', '💍', '🌸', '👍', '✨', '☕', '🕌', '💐'];
 
-  const handleSendText = (e: React.FormEvent) => {
+  const handleSendText = async (e: React.FormEvent) => {
     e.preventDefault();
     const messageContent = text.trim();
-    if (!messageContent) return;
+    if (!messageContent || sendMessageMutation.isPending) return;
 
-    // Run real-time contact info and safety moderation engine
+    // Client-side pre-check only — a fast UX nicety, NOT the security
+    // boundary. The backend runs its own moderation (messaging.moderation.ts)
+    // and is the actual enforcement; a 400 from that is handled below too.
     const moderation = ChatModerationService.validateMessage(messageContent);
-
     if (!moderation.isValid) {
       setModerationWarning(moderation.warningReason || 'Sharing external contact details is restricted.');
       return;
     }
 
-    sendMessageMutation.mutate({
-      conversationId,
-      senderId: 'me',
-      type: 'TEXT',
-      content: messageContent
-    } as Parameters<typeof sendMessageMutation.mutate>[0]);
-
-    setText('');
-    setShowEmojiPicker(false);
+    try {
+      await sendMessageMutation.mutateAsync({ type: 'TEXT', content: messageContent });
+      setText('');
+      setShowEmojiPicker(false);
+    } catch (err) {
+      if (err instanceof ApiRequestError) {
+        setModerationWarning(err.message);
+      }
+    }
   };
 
   const addEmoji = (emoji: string) => {

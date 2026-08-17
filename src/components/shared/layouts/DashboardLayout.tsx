@@ -31,12 +31,15 @@ import {
 
 import { NotificationDropdown } from '@/features/notifications/components/dropdown/NotificationDropdown';
 import { useSubscriptionStore } from '@/features/subscription/store/useSubscriptionStore';
+import { useSyncSubscriptionTier } from '@/features/subscription/hooks/useSyncSubscriptionTier';
 
 import { PremiumUpgradeModal } from '@/components/shared/PremiumUpgradeModal';
 import { useOnboardingStore } from '@/features/onboarding/store/useOnboardingStore';
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { tier, toggleTier } = useSubscriptionStore();
+  // Keeps `tier` synced with the real GET /subscriptions/me entitlement — replaces the old local demo toggle (Stage 12).
+  useSyncSubscriptionTier();
+  const { tier } = useSubscriptionStore();
 
   const pathname = usePathname();
   const router = useRouter();
@@ -266,20 +269,19 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           </div>
           {/* Right utility menu items */}
           <div className="flex items-center gap-2">
-            {/* Demo Subscription Tier Switcher Badge */}
-            <button
-              onClick={toggleTier}
-              title="Click to toggle subscription plan (Free vs Gold Demo Mode)"
+            {/* Real subscription tier badge — read-only, sourced from GET /subscriptions/me (Stage 12; was a local demo toggle before). */}
+            <div
+              title={tier === 'GOLD' ? 'Active premium membership' : 'Free plan'}
               className={cn(
                 "px-3 py-1 rounded-full text-[11px] font-black transition-all border flex items-center gap-1.5 select-none shrink-0",
                 tier === 'GOLD'
-                  ? "bg-amber-500/10 border-amber-500/30 text-amber-700 hover:bg-amber-500/20"
-                  : "bg-muted/50 border-border/60 text-muted-foreground hover:bg-muted"
+                  ? "bg-amber-500/10 border-amber-500/30 text-amber-700"
+                  : "bg-muted/50 border-border/60 text-muted-foreground"
               )}
             >
               <Crown className={cn("h-3.5 w-3.5", tier === 'GOLD' ? "text-amber-500 fill-current" : "text-muted-foreground")} />
-              <span>{tier === 'GOLD' ? 'Gold Active' : 'Free Plan'}</span>
-            </button>
+              <span>{tier === 'GOLD' ? 'Premium Active' : 'Free Plan'}</span>
+            </div>
 
             {/* Premium CTA Button */}
             <Link href="/premium" className="hidden lg:block">

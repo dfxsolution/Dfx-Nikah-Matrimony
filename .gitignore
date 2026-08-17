@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Supabase
+supabase/.env
+supabase/.temp/
+# NOTE: supabase/seed.sql IS committed intentionally — it contains only
+# non-sensitive reference/catalog data (subscription plans, countries),
+# no user/test data. Do not re-add it here.
+
+# Backend (when created)
+backend/node_modules/
+backend/.env.local
+backend/dist/
+backend/build/
+backend/coverage/

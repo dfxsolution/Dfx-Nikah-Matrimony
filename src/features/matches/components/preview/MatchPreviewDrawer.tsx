@@ -111,19 +111,10 @@ export function MatchPreviewDrawer({ profile, isOpen, onClose, onInterest }: Mat
                 <p className="text-muted-foreground">{profile.education}</p>
               </section>
 
-              {profile.mutualInterests && profile.mutualInterests.length > 0 && (
-                <section className="space-y-3">
-                  <h3 className="text-lg font-semibold font-heading">Mutual Interests</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {profile.mutualInterests.map(interest => (
-                      <Badge key={interest} variant="secondary" className="px-3 py-1 text-sm font-normal">
-                        {interest}
-                      </Badge>
-                    ))}
-                  </div>
-                </section>
-              )}
-              
+              {/* "Mutual Interests" section removed — backend always returns
+                  mutualInterests: [] today (no computation exists yet), so
+                  this would never render real data. */}
+
               {/* Spacer for bottom action bar */}
               <div className="h-24" /> 
             </div>

@@ -7,7 +7,7 @@ import { adminNavigation, NavItem } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 import { ShieldCheck, Menu, X, ChevronRight, LogOut, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAdminAuthStore } from '@/stores/auth/adminAuth.store';
+import { useAuth } from '@/providers/AuthProvider';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { CommandSearch } from '@/components/admin/CommandSearch';
 import { AdminNotificationCenter } from '@/components/admin/AdminNotificationCenter';
@@ -18,13 +18,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, logout, initializeSession } = useAdminAuthStore();
-
-  React.useEffect(() => {
-    initializeSession();
-  }, [initializeSession]);
+  const { user, logout } = useAuth();
 
   const handleLogout = async () => {
+    // logout() calls POST /auth/logout (real backend session revocation)
+    // and already redirects to /auth/login; explicitly land on /admin/login
+    // afterwards since this is the admin portal's own login page.
     await logout();
     router.replace('/admin/login');
   };

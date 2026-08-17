@@ -65,11 +65,11 @@ export function MatchCard({ profile, onInterest, onSkip, onView }: MatchCardProp
         <div className="absolute bottom-0 left-0 w-full p-6 text-white flex flex-col justify-end min-h-[50%] select-none">
           
           <div className="space-y-1.5 pb-16">
+            {/* isOnline dot removed — backend always returns isOnline:false
+                today (no presence tracking exists yet), so this indicator
+                would be permanently, misleadingly dark. */}
             <h3 className="text-xl sm:text-2xl font-black font-heading flex items-center gap-2 drop-shadow-xs">
               {profile.name}, {profile.age}
-              {profile.isOnline && (
-                <span className="h-2.5 w-2.5 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.9)] shrink-0" />
-              )}
             </h3>
             
             {/* Single-line location & profession details (No wrapping) */}

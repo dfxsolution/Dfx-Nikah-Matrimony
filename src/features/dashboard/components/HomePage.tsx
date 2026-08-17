@@ -40,14 +40,21 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useRouter } from 'next/navigation';
 import { useMatchActions } from '@/hooks/useMatchActions';
 
-import { useVerificationStore } from '@/stores/verification.store';
+import { useVerificationStatus } from '@/features/verification/hooks/useVerificationQueries';
+import { useMyProfile } from '@/features/profile/hooks/useProfileQueries';
 
 export function HomePage() {
   const router = useRouter();
   const { executePremiumFeature } = useMatchActions();
   const { user } = useAuth();
-  const userVerification = useVerificationStore((state) => state.getUserVerification(user?.id || 'usr-current'));
-  const userVerificationStatus = userVerification ? userVerification.status : 'NOT_STARTED';
+  // Real backend verification status (Stage 8) — GET /verification/status,
+  // never a local store.
+  const { data: verification } = useVerificationStatus();
+  const userVerificationStatus = verification?.status ?? 'NOT_STARTED';
+  // Real, backend-authoritative profile completion score (Stage 5) — replaces
+  // the previous value, which was incorrectly derived from verification status.
+  const { data: profile } = useMyProfile();
+  const completionScore = profile?.completionScore ?? 0;
   // Deterministic daily matrimonial insight (SSR & Client safe)
   const insightMessage = "Completing your partner preferences improves compatibility recommendations.";
   const topMatch = mockMatches[2] || mockMatches[0];
@@ -138,19 +145,19 @@ export function HomePage() {
                 <div className="space-y-1">
                   <div className="flex items-end justify-between">
                     <span className="text-2xl font-black font-heading text-foreground">
-                      {userVerificationStatus === 'APPROVED' || userVerificationStatus === 'VERIFIED' ? '100% Complete' : userVerificationStatus === 'UNDER_REVIEW' ? '85% Complete' : '75% Complete'}
+                      {completionScore}% Complete
                     </span>
                   </div>
-                  <Progress 
-                    value={userVerificationStatus === 'APPROVED' || userVerificationStatus === 'VERIFIED' ? 100 : userVerificationStatus === 'UNDER_REVIEW' ? 85 : 75} 
-                    className="h-2 bg-[#FCF9F7]" 
+                  <Progress
+                    value={completionScore}
+                    className="h-2 bg-[#FCF9F7]"
                   />
                 </div>
                 <p className="text-[11px] text-muted-foreground leading-snug font-semibold text-primary mt-2">
-                  {userVerificationStatus === 'APPROVED' || userVerificationStatus === 'VERIFIED' 
-                    ? 'Your profile is fully complete & verified!' 
-                    : userVerificationStatus === 'UNDER_REVIEW' 
-                    ? 'Identity verification is currently under compliance review.' 
+                  {userVerificationStatus === 'APPROVED'
+                    ? 'Your profile is fully complete & verified!'
+                    : (userVerificationStatus === 'UNDER_REVIEW' || userVerificationStatus === 'PENDING')
+                    ? 'Identity verification is currently under compliance review.'
                     : 'Verify your identity to earn the Verified Member Badge.'}
                 </p>
               </div>
@@ -163,19 +170,19 @@ export function HomePage() {
                   <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" /> Professional Bio &amp; Photos
                 </li>
                 <li className="flex items-center gap-2 text-[11px] text-foreground font-bold">
-                  {(userVerificationStatus === 'APPROVED' || userVerificationStatus === 'VERIFIED') ? (
+                  {userVerificationStatus === 'APPROVED' ? (
                     <>
                       <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
-                      <span>Identity Verified (Level 3 Badge)</span>
+                      <span>Identity Verified</span>
                     </>
-                  ) : userVerificationStatus === 'UNDER_REVIEW' ? (
+                  ) : (userVerificationStatus === 'UNDER_REVIEW' || userVerificationStatus === 'PENDING') ? (
                     <>
                       <div className="h-3.5 w-3.5 rounded-full border border-amber-500 shrink-0 flex items-center justify-center">
                         <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
                       </div>
                       <span className="text-amber-700">Identity Verification (Under Review)</span>
                     </>
-                  ) : (userVerificationStatus === 'REJECTED' || userVerificationStatus === 'RESUBMISSION_REQUIRED') ? (
+                  ) : (userVerificationStatus === 'REJECTED' || userVerificationStatus === 'RESUBMIT') ? (
                     <>
                       <div className="h-3.5 w-3.5 rounded-full border border-rose-500 shrink-0 flex items-center justify-center">
                         <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
@@ -197,7 +204,7 @@ export function HomePage() {
             <div className="p-3 border-t border-border/30 bg-muted/10 mt-auto">
               <Link href="/onboarding?step=identity_verification" className="block">
                 <Button variant="outline" className="w-full rounded-full text-xs font-bold h-9 border-border/60 hover:bg-[#FCF9F7] bg-white">
-                  {userVerificationStatus === 'UNDER_REVIEW' ? 'View Verification Status' : userVerificationStatus === 'APPROVED' || userVerificationStatus === 'VERIFIED' ? 'View Verified Profile' : 'Start Identity Verification'}
+                  {(userVerificationStatus === 'UNDER_REVIEW' || userVerificationStatus === 'PENDING') ? 'View Verification Status' : userVerificationStatus === 'APPROVED' ? 'View Verified Profile' : 'Start Identity Verification'}
                 </Button>
               </Link>
             </div>

@@ -10,36 +10,6 @@ export interface InteractionResponse {
 
 class StorefrontInteractionService {
   /**
-   * Send Interest to a member profile
-   */
-  public async sendInterest(profileId: string): Promise<InteractionResponse> {
-    // 1. Duplicate check
-    const store = useInteractionStore.getState();
-    if (store.isInterestSent(profileId)) {
-      return {
-        success: false,
-        statusCode: 409,
-        message: 'Interest has already been sent to this profile.',
-      };
-    }
-
-    // 2. Simulate API request latency
-    await new Promise((resolve) => setTimeout(resolve, 450));
-
-    // 3. Mark in state store
-    store.markInterestSent(profileId);
-
-    // 4. Track telemetry analytics
-    analyticsService.trackEvent('interest_sent', { profileId });
-
-    return {
-      success: true,
-      statusCode: 200,
-      message: 'Interest sent successfully! They will be notified.',
-    };
-  }
-
-  /**
    * Toggle Like status on a member profile
    */
   public async toggleLike(profileId: string): Promise<{ success: boolean; isLiked: boolean; message: string }> {
@@ -84,21 +54,6 @@ class StorefrontInteractionService {
       success: true,
       isSaved: nextState,
       message: nextState ? 'Profile saved to your bookmarks.' : 'Profile removed from bookmarks.',
-    };
-  }
-
-  /**
-   * Withdraw Interest from a member profile
-   */
-  public async withdrawInterest(profileId: string): Promise<InteractionResponse> {
-    const store = useInteractionStore.getState();
-    store.withdrawInterest(profileId);
-    analyticsService.trackEvent('interest_withdrawn', { profileId });
-
-    return {
-      success: true,
-      statusCode: 200,
-      message: 'Interest withdrawn successfully.',
     };
   }
 

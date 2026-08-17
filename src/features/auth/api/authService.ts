@@ -1,61 +1,28 @@
-import { LoginRequest, RegisterRequest, AuthResponse } from '../types';
-import { simulateLatency, simulateError } from '@/services/mockApi';
-import { demoUser } from '@/lib/mock/users';
-import { mockAdminUsers } from '@/lib/mock/mockAdminUsers';
+import { LoginRequest, RegisterRequest, AuthResponse, SessionCheckResponse } from '../types';
+import { authApi } from '@/lib/api/authApi';
 
+/**
+ * Real backend-backed auth service (Phase 5A).
+ *
+ * This used to be a fully mocked module (fabricated tokens, hardcoded admin
+ * email matching, simulated latency). It now calls the frozen Express
+ * `/auth/*` contract for every operation — see
+ * docs/BACKEND-CONTRACT-FREEZE.md and docs/PHASE-5A-AUTH-MIGRATION-PLAN.md.
+ */
 export const authService = {
   async login(data: LoginRequest): Promise<AuthResponse> {
-    if (data.email === 'error@example.com') {
-      return simulateError(800, 'Invalid credentials');
-    }
-    
-    // Check if matching mock admin account
-    const matchedAdmin = mockAdminUsers.find(
-      (u) => u.email.toLowerCase() === data.email.toLowerCase()
-    );
-    
-    if (matchedAdmin) {
-      return simulateLatency({
-        token: `mock-jwt-token-${matchedAdmin.role.toLowerCase()}`,
-        user: {
-          id: matchedAdmin.id,
-          email: matchedAdmin.email,
-          name: matchedAdmin.name,
-          roles: [matchedAdmin.role],
-          isVerified: true,
-        },
-      }, 600);
-    }
-    
-    return simulateLatency({
-      token: 'mock-jwt-token-12345',
-      user: {
-        id: demoUser.id,
-        email: data.email,
-        name: demoUser.name,
-        roles: ['USER'],
-        isVerified: demoUser.isVerified,
-      },
-    }, 600);
+    return authApi.login(data.email, data.password);
   },
 
   async register(data: RegisterRequest): Promise<AuthResponse> {
-    if (data.email === 'error@example.com') {
-      return simulateError(800, 'Email already exists');
-    }
+    return authApi.register(data.email, data.password, data.firstName, data.lastName);
+  },
 
-    const newUserId = `usr-${Date.now().toString().slice(-5)}`;
-    const newUserName = `${data.firstName} ${data.lastName}`;
+  async logout(token: string): Promise<void> {
+    await authApi.logout(token);
+  },
 
-    return simulateLatency({
-      token: `mock-jwt-token-${newUserId}`,
-      user: {
-        id: newUserId,
-        email: data.email,
-        name: newUserName,
-        roles: ['USER'],
-        isVerified: false,
-      },
-    }, 600);
-  }
+  async getSession(token: string): Promise<SessionCheckResponse> {
+    return authApi.getSession(token);
+  },
 };

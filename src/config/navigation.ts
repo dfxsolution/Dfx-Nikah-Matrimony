@@ -25,7 +25,8 @@ import {
   Lock,
   Activity,
   ShieldAlert,
-  Database
+  Database,
+  ShieldCheck
 } from 'lucide-react';
 import React from 'react';
 
@@ -113,6 +114,8 @@ export const adminNavigation: NavItem[] = [
 // Super Admin Portal Navigation (Platform Configuration & Infrastructure)
 export const superAdminNavigation: NavItem[] = [
   { title: 'Platform Dashboard', href: '/super-admin/dashboard', icon: LayoutDashboard },
+  { title: 'Admin Management', href: '/super-admin/admins', icon: Users },
+  { title: 'Permissions', href: '/super-admin/permissions', icon: ShieldCheck },
   { title: 'White Label Studio', href: '/super-admin/white-label', icon: Palette },
   { title: 'Islamic Configuration', href: '/super-admin/islamic-config', icon: BookOpen },
   { title: 'AI Match Config', href: '/super-admin/ai-config', icon: Brain },

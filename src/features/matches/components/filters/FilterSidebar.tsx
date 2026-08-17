@@ -38,7 +38,6 @@ export function FilterSidebar() {
   // Filter values
   const isVerified = !!filters.verifiedOnly;
   const isPremium = !!filters.premiumOnly;
-  const isOnline = !!filters.onlineNow;
   const currentSect = filters.sect || 'any';
   const currentPractice = filters.practice || 'any';
   const currentSort = filters.sortBy || 'best';
@@ -58,12 +57,17 @@ export function FilterSidebar() {
     moderately_practicing: 'Moderately Practicing'
   };
 
+  // Only 'best' | 'active' | 'newest' exist in the backend's sortBy enum
+  // (matching.validation.ts::feedQuerySchema) — 'compatibility' (redundant
+  // with 'best', which already orders by compatibilityScore) and 'distance'
+  // (no geo/location-distance data exists in the schema) were removed:
+  // sending either to the real API would 400. 'active' is relabeled below
+  // because the backend orders it by profile_completion_score, not real
+  // recency — no presence tracking exists (see matching.repository.ts).
   const sortLabels: Record<string, string> = {
     best: 'Best Match',
-    compatibility: 'Highest Compatibility',
-    active: 'Recently Active',
+    active: 'Most Engaged Profiles',
     newest: 'Newest Profiles',
-    distance: 'Distance'
   };
 
   // Local state for the advanced modal filters
@@ -85,11 +89,10 @@ export function FilterSidebar() {
   };
 
   // Count active filters
-  const activeFilterCount = 
-    (isVerified ? 1 : 0) + 
-    (isPremium ? 1 : 0) + 
-    (isOnline ? 1 : 0) + 
-    (filters.sect ? 1 : 0) + 
+  const activeFilterCount =
+    (isVerified ? 1 : 0) +
+    (isPremium ? 1 : 0) +
+    (filters.sect ? 1 : 0) +
     (filters.practice ? 1 : 0) + 
     (filters.ageRange ? 1 : 0) + 
     (filters.location ? 1 : 0);
@@ -127,18 +130,10 @@ export function FilterSidebar() {
             Premium {isPremium && <span className="text-[10px] text-amber-600">✓</span>}
           </button>
 
-          {/* Toggle Pill: Online Now */}
-          <button
-            onClick={() => setFilter('onlineNow', !isOnline)}
-            className={cn(
-              "px-2.5 py-1 h-8 rounded-full text-xs font-bold border transition-all duration-150 flex items-center gap-1 shrink-0 whitespace-nowrap select-none",
-              isOnline 
-                ? "bg-primary/10 border-primary text-primary shadow-xs" 
-                : "bg-white border-border/80 text-muted-foreground hover:text-foreground hover:bg-[#FCF9F7]"
-            )}
-          >
-            Online {isOnline && <span className="text-[10px]">●</span>}
-          </button>
+          {/* "Online Now" toggle removed — backend documents onlineOnly as a
+              no-op placeholder (no presence tracking exists), so a filter
+              that always returned the same result as no filter was
+              misleading. See docs/STAGE-6-MATCHING-INTERESTS.md. */}
 
           {/* Dropdown Pill: Age Range */}
           <div className="relative shrink-0">
@@ -326,16 +321,6 @@ export function FilterSidebar() {
           )}
         >
           Premium {isPremium && '✓'}
-        </button>
-
-        <button
-          onClick={() => setFilter('onlineNow', !isOnline)}
-          className={cn(
-            "px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all flex items-center gap-1 shrink-0",
-            isOnline ? "bg-primary/10 border-primary text-primary" : "bg-white border-border/80 text-muted-foreground"
-          )}
-        >
-          Online
         </button>
 
         {/* Mobile Bottom Sheet Trigger Button */}

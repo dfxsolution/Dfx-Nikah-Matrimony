@@ -1,39 +1,37 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { useSuperAdminAuthStore } from '@/stores/auth/superAdminAuth.store';
+import { useEffect } from 'react';
+import { useAuth } from '@/providers/AuthProvider';
 import { PermissionEngine } from '@/lib/permissions/permissionEngine';
 import { Crown } from 'lucide-react';
 
+/**
+ * SuperAdminAuthGuard
+ *
+ * Gates access to /super-admin/*. The ONLY source of truth for authentication
+ * and scope is AuthProvider's backend-verified session (GET /auth/session,
+ * checked once on app load — see AuthProvider.tsx). This guard never creates,
+ * fabricates, or persists a session of its own. If no valid, backend-confirmed
+ * SUPER_ADMIN session exists, it redirects to /super-admin/login — it does not
+ * render the protected content.
+ */
 export function SuperAdminAuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading, initializeSession } = useSuperAdminAuthStore();
-  const [isChecking, setIsChecking] = useState(true);
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  const primaryRole = user?.roles.includes('SUPER_ADMIN') ? 'SUPER_ADMIN' : undefined;
+  const authorized = isAuthenticated && !!user && PermissionEngine.canAccessSuperAdmin(primaryRole);
 
   useEffect(() => {
-    let isMounted = true;
-    async function checkAuth() {
-      await initializeSession();
-      if (!isMounted) return;
-
-      const currentSession = useSuperAdminAuthStore.getState().session;
-      const currentUser = useSuperAdminAuthStore.getState().user;
-
-      if (!currentSession || !currentUser || currentUser.role !== 'SUPER_ADMIN') {
-        router.replace('/super-admin/login');
-      } else {
-        setIsChecking(false);
-      }
+    if (isLoading) return;
+    if (!authorized) {
+      router.replace('/super-admin/login');
     }
+  }, [isLoading, authorized, router]);
 
-    checkAuth();
-    return () => {
-      isMounted = false;
-    };
-  }, [initializeSession, router]);
-
-  if (isLoading || isChecking) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-sans">
         <div className="flex flex-col items-center gap-3">
@@ -46,7 +44,7 @@ export function SuperAdminAuthGuard({ children }: { children: React.ReactNode })
     );
   }
 
-  if (!isAuthenticated || !user || !PermissionEngine.canAccessSuperAdmin(user.role)) {
+  if (!authorized) {
     return null;
   }
 

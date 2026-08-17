@@ -7,7 +7,7 @@ import { superAdminNavigation, NavItem } from '@/config/navigation';
 import { cn } from '@/lib/utils';
 import { Crown, Menu, X, ChevronRight, LogOut, ExternalLink, ArrowRightLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useSuperAdminAuthStore } from '@/stores/auth/superAdminAuth.store';
+import { useAuth } from '@/providers/AuthProvider';
 import { ThemeToggle } from '@/components/shared/ThemeToggle';
 import { CommandSearch } from '@/components/admin/CommandSearch';
 import { AdminNotificationCenter } from '@/components/admin/AdminNotificationCenter';
@@ -17,13 +17,12 @@ export default function SuperAdminLayout({ children }: { children: React.ReactNo
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const { user, logout, initializeSession } = useSuperAdminAuthStore();
-
-  React.useEffect(() => {
-    initializeSession();
-  }, [initializeSession]);
+  const { user, logout } = useAuth();
 
   const handleLogout = async () => {
+    // logout() calls POST /auth/logout (real backend session revocation)
+    // and already redirects to /auth/login; explicitly land on
+    // /super-admin/login afterwards since this is that portal's own login page.
     await logout();
     router.replace('/super-admin/login');
   };

@@ -1,39 +1,42 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { useRouter } from 'next/navigation';
-import { useAdminAuthStore } from '@/stores/auth/adminAuth.store';
+import { useEffect } from 'react';
+import { useAuth } from '@/providers/AuthProvider';
 import { PermissionEngine } from '@/lib/permissions/permissionEngine';
 import { ShieldCheck } from 'lucide-react';
 
+/**
+ * AdminAuthGuard
+ *
+ * Gates access to /admin/*. The ONLY source of truth for authentication and
+ * scope is AuthProvider's backend-verified session (GET /auth/session,
+ * checked once on app load — see AuthProvider.tsx). This guard never creates,
+ * fabricates, or persists a session of its own. If no valid, backend-confirmed
+ * ADMIN or SUPER_ADMIN session exists, it redirects to /admin/login — it does
+ * not render the protected content.
+ */
 export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const { user, isAuthenticated, isLoading, initializeSession } = useAdminAuthStore();
-  const [isChecking, setIsChecking] = useState(true);
+  const { user, isAuthenticated, isLoading } = useAuth();
+
+  const primaryRole = user?.roles.includes('SUPER_ADMIN')
+    ? 'SUPER_ADMIN'
+    : user?.roles.includes('ADMIN')
+      ? 'ADMIN'
+      : undefined;
+
+  const authorized = isAuthenticated && !!user && PermissionEngine.canAccessAdmin(primaryRole);
 
   useEffect(() => {
-    let isMounted = true;
-    async function checkAuth() {
-      await initializeSession();
-      if (!isMounted) return;
-
-      const currentSession = useAdminAuthStore.getState().session;
-      const currentUser = useAdminAuthStore.getState().user;
-
-      if (!currentSession || !currentUser || (currentUser.role !== 'ADMIN' && currentUser.role !== 'SUPER_ADMIN')) {
-        router.replace('/admin/login');
-      } else {
-        setIsChecking(false);
-      }
+    if (isLoading) return;
+    if (!authorized) {
+      router.replace('/admin/login');
     }
+  }, [isLoading, authorized, router]);
 
-    checkAuth();
-    return () => {
-      isMounted = false;
-    };
-  }, [initializeSession, router]);
-
-  if (isLoading || isChecking) {
+  if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white font-sans">
         <div className="flex flex-col items-center gap-3">
@@ -46,7 +49,7 @@ export function AdminAuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!isAuthenticated || !user || !PermissionEngine.canAccessAdmin(user.role)) {
+  if (!authorized) {
     return null;
   }
 

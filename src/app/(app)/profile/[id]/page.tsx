@@ -3,7 +3,8 @@
 import React from 'react';
 import { SafeImage as Image } from '@/components/ui/safe-image';
 import { useParams, useRouter } from 'next/navigation';
-import { usePublicProfile } from '@/features/profile/hooks/useProfileQueries';
+import { useMatchDetail } from '@/features/matches-core/hooks/useMatchesQueries';
+import { useRelationshipStatus, useSendInterest, useWithdrawInterest } from '@/features/interests/hooks/useRelationship';
 import { ProfileLayout } from '@/components/shared/layouts/ProfileLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -14,26 +15,56 @@ import { useMatchActions } from '@/hooks/useMatchActions';
 import { useUIStore } from '@/stores/ui.store';
 import { cn } from '@/lib/utils';
 
+/**
+ * This screen shows a single Matching-domain candidate, not the Profile
+ * domain's own /profile/:id — it now sources from GET /matches/:id (Stage
+ * 6), replacing the Stage 5-era mock (see profileService.ts::getPublicProfile,
+ * left deliberately mocked at the time specifically because Matching wasn't
+ * integrated yet). Interest state comes from the real relationship API, not
+ * a local store.
+ */
+const FALLBACK_PHOTO = 'https://images.unsplash.com/photo-1544717302-de2939b7ef71?auto=format&fit=crop&q=80&w=800';
+
 export default function PublicProfilePage() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
-  
-  const { data: profile, isLoading, isError } = usePublicProfile(id);
-  const { 
-    isLiked, 
-    isSaved, 
-    isInterestSent, 
-    isInterestAccepted, 
-    loadingAction, 
-    handleSendInterest, 
-    handleWithdrawInterest, 
-    handleToggleSave, 
-    handleBlockProfile, 
-    handleReportProfile 
+
+  const { data: profile, isLoading, isError } = useMatchDetail(id);
+  const { data: relationship } = useRelationshipStatus(id);
+  const sendInterest = useSendInterest(id);
+  const withdrawInterest = useWithdrawInterest(id);
+  const {
+    isLiked,
+    isSaved,
+    loadingAction,
+    handleToggleSave,
+    handleBlockProfile,
+    handleReportProfile
   } = useMatchActions(profile?.id || id);
   const addToast = useUIStore((state) => state.addToast);
-  const actionLoading = Boolean(loadingAction);
+  const actionLoading = Boolean(loadingAction) || sendInterest.isPending || withdrawInterest.isPending;
+  const isInterestAccepted = relationship?.status === 'ACCEPTED';
+  const isInterestSent = relationship?.status === 'INTEREST_SENT' && relationship.direction === 'SENT';
+
+  const onSendInterest = async () => {
+    try {
+      await sendInterest.mutateAsync();
+      addToast(`Interest sent to ${profile?.name || 'this profile'}!`, 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to send interest.', 'error');
+    }
+  };
+
+  const onWithdrawInterest = async () => {
+    if (!relationship?.interestId) return;
+    try {
+      await withdrawInterest.mutateAsync(relationship.interestId);
+      addToast(`Withdrew interest for ${profile?.name || 'this profile'}.`, 'info');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Failed to withdraw interest.', 'error');
+    }
+  };
 
   if (isLoading) {
     return (
@@ -77,10 +108,10 @@ export default function PublicProfilePage() {
 
         {/* Profile Hero Gallery */}
         <div className="relative rounded-2xl overflow-hidden bg-slate-950 h-[500px] border border-border/50 group shadow-lg">
-          {/* Ambient Blurred Backdrop for Portrait Preservation */}
-          <Image src={profile.photos[0]} alt="" fill className="object-cover blur-2xl opacity-40 scale-125 pointer-events-none" />
+          {/* Real candidates can have zero uploaded photos — fall back rather than pass undefined to next/image. */}
+          <Image src={profile.photos[0] || FALLBACK_PHOTO} alt="" fill className="object-cover blur-2xl opacity-40 scale-125 pointer-events-none" />
           {/* Natural Portrait Photo Centered */}
-          <Image src={profile.photos[0]} alt={profile.name} fill className="object-cover md:object-contain object-top transition-transform duration-500 group-hover:scale-102" />
+          <Image src={profile.photos[0] || FALLBACK_PHOTO} alt={profile.name} fill className="object-cover md:object-contain object-top transition-transform duration-500 group-hover:scale-102" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent pointer-events-none" />
           
           <div className="absolute bottom-8 left-8 right-8 z-10 flex flex-col md:flex-row justify-between items-end gap-6">
@@ -94,9 +125,9 @@ export default function PublicProfilePage() {
                 )}
               </div>
               
+              {/* isOnline dot removed — backend always returns false today (no presence tracking yet). */}
               <h1 className="text-4xl md:text-5xl font-bold font-heading text-white drop-shadow-md flex items-center gap-4">
                 {profile.name}, {profile.age}
-                {profile.isOnline && <span className="h-4 w-4 rounded-full bg-emerald-500 border-2 border-background shadow-lg" />}
               </h1>
               <div className="flex items-center gap-4 mt-3 text-white/90 font-medium">
                 <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {profile.location.city}, {profile.location.country}</span>
@@ -130,9 +161,9 @@ export default function PublicProfilePage() {
                   <Check className="h-5 w-5 mr-2" /> Connected
                 </Button>
               ) : isInterestSent ? (
-                <Button 
+                <Button
                   disabled={actionLoading}
-                  onClick={() => handleWithdrawInterest(profile.id, profile.name)}
+                  onClick={onWithdrawInterest}
                   className="bg-emerald-700/80 hover:bg-destructive text-white shadow-premium flex-1 md:w-48 h-12 rounded-full text-sm font-semibold transition-all group/btn"
                 >
                   <Check className="h-4 w-4 mr-1.5 group-hover/btn:hidden" />
@@ -140,9 +171,9 @@ export default function PublicProfilePage() {
                   <span className="hidden group-hover/btn:inline">Withdraw Interest</span>
                 </Button>
               ) : (
-                <Button 
+                <Button
                   disabled={actionLoading}
-                  onClick={() => handleSendInterest(profile.id, profile.name)}
+                  onClick={onSendInterest}
                   className="bg-gradient-to-r from-primary to-secondary hover:opacity-95 shadow-premium flex-1 md:w-48 h-12 rounded-full text-base font-semibold text-white transition-all"
                 >
                   <Heart className="h-5 w-5 mr-2" /> Connect
@@ -161,16 +192,11 @@ export default function PublicProfilePage() {
                 {profile.compatibilityScore}% Match
               </h3>
               <p className="text-sm text-muted-foreground mt-1">
-                {profile.aiRecommendationReason || 'You share similar Islamic values and lifestyle preferences.'}
+                You share similar Islamic values and lifestyle preferences.
               </p>
             </div>
-            {profile.mutualInterests && (
-              <div className="flex gap-2">
-                {profile.mutualInterests.map(interest => (
-                  <Badge key={interest} variant="secondary" className="bg-primary/10 text-primary border-primary/20">{interest}</Badge>
-                ))}
-              </div>
-            )}
+            {/* "Mutual Interests" chips removed — backend always returns
+                mutualInterests: [] today (no computation exists yet). */}
           </div>
         )}
 

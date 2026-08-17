@@ -1,15 +1,15 @@
 'use client';
 
 import React from 'react';
-import { X, ShieldCheck, Mail, Phone, MapPin, Briefcase, GraduationCap, Crown, CheckCircle } from 'lucide-react';
+import { X, ShieldCheck, Phone, MapPin, Briefcase, GraduationCap, Crown, CheckCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { MemberDTO } from '@/domain/member/types';
+import { AdminMemberItem, MemberAccountStatus } from '@/features/admin/api/adminApi';
 
 interface MemberDetailsModalProps {
-  member: MemberDTO | null;
+  member: AdminMemberItem | null;
   isOpen: boolean;
   onClose: () => void;
-  onStatusChange?: (id: string, newStatus: string) => void;
+  onStatusChange?: (id: string, newStatus: MemberAccountStatus) => void;
 }
 
 export function MemberDetailsModal({ member, isOpen, onClose, onStatusChange }: MemberDetailsModalProps) {
@@ -54,19 +54,19 @@ export function MemberDetailsModal({ member, isOpen, onClose, onStatusChange }: 
         <div className="grid grid-cols-2 gap-4 text-xs">
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <span className="text-slate-400 font-mono flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> Location</span>
-            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.location || 'Bangalore, India'}</p>
+            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.location || 'Not provided'}</p>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <span className="text-slate-400 font-mono flex items-center gap-1"><Briefcase className="h-3.5 w-3.5" /> Occupation</span>
-            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.occupation || 'Software Engineer'}</p>
+            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.occupation || 'Not provided'}</p>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <span className="text-slate-400 font-mono flex items-center gap-1"><GraduationCap className="h-3.5 w-3.5" /> Education</span>
-            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.education || 'B.Tech Computer Science'}</p>
+            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.education || 'Not provided'}</p>
           </div>
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1">
             <span className="text-slate-400 font-mono flex items-center gap-1"><Phone className="h-3.5 w-3.5" /> Phone</span>
-            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.phone || '+91 98765 43210'}</p>
+            <p className="font-semibold text-slate-800 dark:text-slate-200">{member.phone || 'Not provided'}</p>
           </div>
         </div>
 

@@ -1,40 +1,33 @@
-import { Filters } from '../store/useFilterStore';
-
+/**
+ * Mirrors backend MatchProfileResponse exactly (see
+ * src/features/matches-core/api/matchesApi.ts::BackendMatchProfile) — fields
+ * are nullable because the backend returns null, not a fabricated default,
+ * when a candidate hasn't filled in that section. `isOnline`/`lastActive`
+ * are always false/null today (no presence tracking); `mutualInterests` is
+ * always [] (no computation exists) — do not render these as if they carry
+ * real signal (see MatchCard.tsx / MatchPreviewDrawer.tsx).
+ */
 export interface MatchProfile {
   id: string;
   name: string;
-  age: number;
-  height: number; // cm
+  age: number | null;
+  height: number | null; // cm
   location: {
-    city: string;
-    country: string;
+    city: string | null;
+    country: string | null;
   };
-  profession: string;
-  education: string;
-  sect: string;
-  religiousPractice: string;
+  profession: string | null;
+  education: string | null;
+  sect: string | null;
+  religiousPractice: string | null;
   isPremium: boolean;
   isVerified: boolean;
   isOnline: boolean;
-  lastActive: string; // ISO date string
-  compatibilityScore?: number; // 0-100
-  aiRecommendationReason?: string;
+  lastActive: string | null; // ISO date string
+  compatibilityScore: number; // 0-100, backend heuristic placeholder
   photos: string[]; // URLs
-  mutualInterests?: string[];
-  gender?: 'male' | 'female';
-  about?: string;
-}
-
-export interface MatchFeedRequest {
-  cursor?: string;
-  limit?: number;
-  filters?: Filters; // Configuration-driven filters
-}
-
-export interface MatchFeedResponse {
-  data: MatchProfile[];
-  nextCursor: string | null;
-  total?: number;
+  mutualInterests: string[];
+  about: string | null;
 }
 
 export interface DashboardSummary {

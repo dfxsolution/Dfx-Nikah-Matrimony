@@ -1,0 +1,20 @@
+# Supabase Configuration (Development)
+# NOTE: This is for LOCAL DEVELOPMENT ONLY
+# Production configuration is managed in Supabase dashboard
+
+[project]
+project_id = "dfx-nikah-dev"
+api_port = 54321
+db_port = 5432
+studio_port = 54323
+inbucket_port = 54324
+
+[db]
+# Use default PostgreSQL image
+# Override with environment variables for custom setup
+
+[studio]
+enabled = true
+
+[local_smtp]
+enabled = true

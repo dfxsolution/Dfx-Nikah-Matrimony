@@ -1,0 +1,25 @@
+-- MIGRATION 021: Remove Blanket Admin Notification Access (Checkpoint 4F, item 0)
+--
+-- Checkpoint 4E flagged this and deferred the decision explicitly: admins
+-- retained blanket SELECT on every member's notifications
+-- ("Admins view all notifications", migration 20260812000500), granted
+-- without any documented business requirement.
+--
+-- Re-checked docs/API-REQUIREMENTS.md for this checkpoint: there is no
+-- admin notification-review endpoint, no admin notification UI reference,
+-- and no product requirement anywhere that needs staff to browse a
+-- member's notification feed. Notification rows reveal who sent whom an
+-- interest, who matched with whom, and who is messaging whom — this is
+-- exactly the kind of relationship metadata the Messaging checkpoint (4D)
+-- already decided is too sensitive for undocumented blanket staff access
+-- (it removed the equivalent policy on conversations/messages for the same
+-- reason). Applying the same standard here.
+--
+-- Decision: REMOVED. If a real moderation requirement is specified later
+-- (e.g. investigating a reported user), it should be a scoped, audited,
+-- purpose-built query — not blanket read access to every member's activity
+-- feed.
+--
+-- Depends on: 20260812000500_notifications.sql
+
+DROP POLICY IF EXISTS "Admins view all notifications" ON public.notifications;

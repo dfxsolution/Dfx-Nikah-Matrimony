@@ -2,8 +2,7 @@
 
 import React, { useRef, useEffect } from 'react';
 import { Bell, Check, Heart, ShieldCheck, Sparkles, MessageCircle } from 'lucide-react';
-import { useNotifications, useMarkNotificationRead } from '../../hooks/useNotificationQueries';
-import { useNotificationStore } from '../../store/useNotificationStore';
+import { useNotifications, useUnreadCount, useMarkNotificationRead, useMarkAllRead } from '../../hooks/useNotificationQueries';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import Link from 'next/link';
@@ -12,12 +11,12 @@ import { AppNotification } from '../../types';
 export function NotificationDropdown() {
   const [isOpen, setIsOpen] = React.useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const unreadCount = useNotificationStore(state => state.unreadCount);
-  const notifications = useNotificationStore(state => state.notifications);
-  
-  const { isLoading } = useNotifications();
+
+  const { data: unreadCountData } = useUnreadCount();
+  const unreadCount = unreadCountData?.count ?? 0;
+  const { data: notifications = [], isLoading } = useNotifications({ limit: 10 });
   const markAsReadMutation = useMarkNotificationRead();
-  const markAllAsRead = useNotificationStore(state => state.markAllAsRead);
+  const markAllReadMutation = useMarkAllRead();
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -106,7 +105,8 @@ export function NotificationDropdown() {
                 variant="ghost" 
                 size="sm" 
                 className="h-8 text-xs font-semibold text-primary hover:bg-primary/5 rounded-full px-3"
-                onClick={() => markAllAsRead()}
+                onClick={() => markAllReadMutation.mutate()}
+                disabled={markAllReadMutation.isPending}
               >
                 Mark all read
               </Button>
